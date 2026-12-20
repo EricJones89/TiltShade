@@ -32,14 +32,17 @@ void AShadeHUD::DrawHUD()
         int index=(Game.level+delta+LevelCount)%LevelCount;
         Game=Maze{};
         Game.level=index;
+        Game.reset(false);
         Calibrated=false;
     };
+
     if(down && !Held) {
         if(Game.phase==Phase::Build) {
             if(tap.y<0 && tap.x<220) changeLevel(tap.x<110?-1:1);
-            for(int i=0;i<7;i++) if((tap-Pads[i]).length()<36) Game.place(i);
-            if(tap.y>405 && tap.x>=0 && tap.x<540) Game.selected=int(tap.x/180);
-            if(tap.y>405 && tap.x>=550 && Game.ready()) { Game.reset(true); Calibrated=false; }
+            if(tap.y<0 && tap.x>=220 && tap.x<440) changeLevel(10-Game.level%10);
+            for(int i=0;i<Game.board().count+4;i++) if((tap-Game.board().pads[i]).length()<36) Game.place(i);
+            if(tap.y>405 && tap.x>=0 && tap.x<600) Game.selected=int(tap.x*Game.board().count/600);
+            if(tap.y>405 && tap.x>=600 && Game.ready()) { Game.reset(true); Calibrated=false; }
         } else if(tap.y<0 && Game.phase==Phase::Run) {
             Game.phase=Phase::Paused;
         } else if(tap.y>405) {
@@ -53,6 +56,8 @@ void AShadeHUD::DrawHUD()
         }
     }
     Held=down;
+    const auto& stage=Game.board();
+    float slot=600.f/stage.count;
     FVector tilt,rotation,gravity,acceleration;
     pc.GetInputMotionState(tilt,rotation,gravity,acceleration);
     if(!Calibrated && !gravity.IsNearlyZero()) { Neutral=gravity; Calibrated=true; }
@@ -74,7 +79,7 @@ void AShadeHUD::DrawHUD()
         DrawLine(ox+a.x*s,oy+a.y*s,ox+b.x*s,oy+b.y*s,c,w*s);
     };
     auto label=[&](FString t,float a,float b,C c){
-        DrawText(t,c,ox+a*s,oy+b*s,nullptr,1.35f*s);
+        DrawText(t,c,ox+a*s,oy+b*s,nullptr,1.25f*s);
     };
     auto circle=[&](Point p,float r,C c){
         for(int i=0;i<32;i++){
@@ -84,9 +89,9 @@ void AShadeHUD::DrawHUD()
     };
     DrawRect(ink,0,0,Canvas->SizeX,Canvas->SizeY);
     box({0,0,800,400},sea);
-    for(int i=0;i<7;i++) circle(Pads[i],17,slate);
-    for(int k=0;k<3;k++) if(Game.pad[k]>=0 && Game.lit(k)) {
-        Point p=Pads[Game.pad[k]];
+    for(int i=0;i<stage.count+4;i++) circle(stage.pads[i],17,slate);
+    for(int k=0;k<stage.count;k++) if(Game.pad[k]>=0 && Game.lit(k)) {
+        Point p=stage.pads[Game.pad[k]];
         int rays=int(Game.width(k)*Game.range(k)/2);
         int beams=Game.type(k)==Tower::Twins?2:1;
         for(int beam=0;beam<beams;beam++) for(int j=0;j<=rays;j++){
@@ -100,17 +105,17 @@ void AShadeHUD::DrawHUD()
         box({b.x,b.y,3,b.h},C(.23,.38,.49));
         box({b.x,b.y,b.w,3},C(.28,.46,.56));
     }
-    box(Pipe,ink);
-    label(TEXT("PIPE"),468,187,mint);
-    box(Ramp,slate);
-    label(TEXT(">>>"),275,60,mint);
+    box(stage.pipe,ink);
+    label(TEXT("PIPE"),stage.pipe.x+6,stage.pipe.y+22,mint);
+    box(stage.ramp,slate);
+    label(TEXT(">>>"),stage.ramp.x+4,stage.ramp.y+10,mint);
     circle(Goal,26,mint);
     label(TEXT("EXIT"),716,50,mint);
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
-    for(int k=0;k<3;k++) if(Game.pad[k]>=0){
-        Point p=Pads[Game.pad[k]];
+    for(int k=0;k<stage.count;k++) if(Game.pad[k]>=0){
+        Point p=stage.pads[Game.pad[k]];
         box({p.x-12,p.y-12,24,24},ink);
         circle(p,16,Game.lit(k)?gold:slate);
         if(Game.phase==Phase::Build && Game.selected==k) circle(p,21,mint);
@@ -121,18 +126,20 @@ void AShadeHUD::DrawHUD()
     bool build=Game.phase==Phase::Build;
 
     if(build){
-        label(FString::Printf(TEXT("<    0%d / 05    >"),Game.level+1),23,-48,mint);
-        label(TEXT("Tap a ring to place or move. Tap a tower to adjust."),225,-48,C::White);
+        label(FString::Printf(TEXT("<    %02d / 60    >"),Game.level+1),23,-48,mint);
+        label(FString(UTF8_TO_TCHAR(stage.name)),225,-48,gold);
+        label(TEXT("Tap ring to place, tower to adjust"),445,-48,C::White);
 
-        for(int i=0;i<3;i++){
-            box({180.f*i,410,170,52},Game.selected==i?mint:slate);
-            label(FString(names[int(Game.type(i))])+(Game.pad[i]>=0?TEXT(" +"):TEXT("")),180*i+14,425,Game.selected==i?ink:C::White);
+        for(int i=0;i<stage.count;i++){
+            box({slot*i,410,slot-4,52},Game.selected==i?mint:slate);
+            if(Game.pad[i]>=0) box({slot*i,458,slot-4,4},gold);
+            label(FString(names[int(Game.type(i))]),slot*i+6,425,Game.selected==i?ink:C::White);
         }
-        label(Game.ready()?TEXT("PLAY  >"):TEXT("Place all three"),595,425,gold);
+        label(Game.ready()?TEXT("PLAY  >"):TEXT("Place all towers"),620,425,gold);
     } else {
         bool won=Game.phase==Phase::Won;
         bool paused=Game.phase==Phase::Paused;
-        label(FString::Printf(TEXT("TILTSHADE   /   0%d"),Game.level+1),0,-48,mint);
+        label(FString::Printf(TEXT("TILTSHADE   /   %02d"),Game.level+1),0,-48,mint);
         label(won?TEXT("ESCAPED"):Game.phase==Phase::Lost?TEXT("EXTINGUISHED"):
               paused?TEXT("PAUSED"):TEXT("Pause  II"),235,-48,C::White);
         label(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),415,-48,marble);

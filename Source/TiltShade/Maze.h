@@ -16,50 +16,55 @@ struct Box {
 };
 enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe };
 struct Level {
-    Tower inventory[3];
-    Box walls[5];
+    Tower inventory[6];
+    Box walls[21];
+    const char* name;
+    int count=3;
+    Point pads[10]={{90,80},{90,330},{285,205},{310,335},{490,65},{490,270},{710,300}};
+    Box pipe{440,160,100,75}, ramp{250,48,85,44};
 };
 constexpr Level Levels[]={
     {{Tower::Sentinel,Tower::Watchman,Tower::Beacon},
-     {{180,0,28,280},{380,120,28,280},{580,0,28,280}}},
+     {{180,0,28,280},{380,120,28,280},{580,0,28,280}},"First Light"},
     {{Tower::Floodlight,Tower::Beacon,Tower::Watchman},
-     {{180,95,28,305},{380,0,28,275},{580,120,28,280},{0,250,105,26},{645,175,155,26}}},
+     {{180,95,28,305},{380,0,28,275},{580,120,28,280},{0,250,105,26},{645,175,155,26}},"Backwash"},
     {{Tower::Twins,Tower::Sentinel,Tower::Strobe},
-     {{165,0,28,300},{375,115,28,285},{560,0,28,305},{0,250,100,25},{670,200,130,25}}},
+     {{165,0,28,300},{375,115,28,285},{560,0,28,305},{0,250,100,25},{670,200,130,25}},"Twin Reefs"},
     {{Tower::Strobe,Tower::Floodlight,Tower::Twins},
-     {{175,105,28,295},{375,0,28,295},{565,105,28,295},{283,115,92,25},{473,224,92,20}}},
+     {{175,105,28,295},{375,0,28,295},{565,105,28,295},{283,115,92,25},{473,224,92,20}},"Flash Point"},
     {{Tower::Watchman,Tower::Twins,Tower::Strobe},
-     {{175,0,28,305},{370,100,28,300},{565,0,28,310},{0,260,112,25},{650,160,150,25}}}
+     {{175,0,28,305},{370,100,28,300},{565,0,28,310},{0,260,112,25},{650,160,150,25}},"Night Watch"},
+#include "Campaign.inl"
 };
 constexpr int LevelCount=sizeof(Levels)/sizeof(Level);
-constexpr Point Pads[]={{90,80},{90,330},{285,205},{310,335},{490,65},{490,270},{710,300}};
 constexpr Point Goal{735,60};
-constexpr Box Pipe{440,160,100,75}, Ramp{250,48,85,44};
+
 constexpr float Pi=3.14159265f;
 enum class Phase { Build, Run, Paused, Won, Lost };
 struct Maze {
     Phase phase=Phase::Build;
     int level=0;
+    const Level& board() const { return Levels[level]; }
     Tower type(int k) const { return Levels[level].inventory[k]; }
-    int pad[3]={-1,-1,-1}, selected=0, aim=0, spin=1, offset=0;
+    int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, aim=0, floodAim=0, spin=1, offset=0;
     Point ball{55,195}, velocity{};
     float health=100, time=0;
-    bool ready() const { return pad[0]>=0 && pad[1]>=0 && pad[2]>=0; }
+    bool ready() const { return std::find(pad,pad+board().count,-1)==pad+board().count; }
     void place(int i) {
-        if(phase!=Phase::Build || i<0 || i>=7) return;
-        for(int k=0;k<3;k++) if(pad[k]==i) {
+        if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
+        for(int k=0;k<board().count;k++) if(pad[k]==i) {
             selected=k;
             if(type(k)==Tower::Sentinel) aim=(aim+1)%8;
-            if(type(k)==Tower::Floodlight) aim=(aim+2)%8;
+            if(type(k)==Tower::Floodlight) floodAim=(floodAim+2)%8;
             if(type(k)==Tower::Twins) offset=(offset+1)%4;
             if(type(k)==Tower::Watchman) spin=-spin;
             return;
         }
         pad[selected]=i;
-        for(int k=0;k<3;k++) if(pad[k]<0) { selected=k; break; }
+        for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
     void reset(bool run) {
-        ball={55,195}; velocity={}; health=100; time=0;
+        ball=level<5?Point{55,195}:Point{50,250}; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
     bool lit(int k) const {
@@ -68,7 +73,7 @@ struct Maze {
     float angle(int k) const {
         if(type(k)==Tower::Watchman) return spin*time*Pi/4;
         if(type(k)==Tower::Twins) return (offset+time)*Pi/4;
-        return aim*Pi/4;
+        return (type(k)==Tower::Floodlight?floodAim:aim)*Pi/4;
     }
     float width(int k) const {
         switch(type(k)) {
@@ -90,7 +95,7 @@ struct Maze {
     }
     // Clip a ray against each wall using the two axis intervals.
     float reach(int k,Point d) const {
-        Point p=Pads[pad[k]];
+        Point p=board().pads[pad[k]];
         float limit=range(k);
         for(Box b:Levels[level].walls) {
             if(!b.w) continue;
@@ -107,10 +112,10 @@ struct Maze {
         return limit;
     }
     float damage() const {
-        if(Pipe.contains(ball)) return 0;
+        if(board().pipe.contains(ball)) return 0;
         float rate=0;
-        for(int k=0;k<3;k++) if(pad[k]>=0 && lit(k)) {
-            Point d=ball-Pads[pad[k]];
+        for(int k=0;k<board().count;k++) if(pad[k]>=0 && lit(k)) {
+            Point d=ball-board().pads[pad[k]];
             float r=d.length();
             float projection=d.x*std::cos(angle(k))+d.y*std::sin(angle(k));
             if(type(k)==Tower::Twins) projection=std::abs(projection);
@@ -129,14 +134,14 @@ struct Maze {
         if(phase==Phase::Build) { time+=dt; return; }
         if(phase!=Phase::Run) return;
         time+=dt;
-        if(Ramp.contains(ball)) tilt.x+=0.7f;
+        if(board().ramp.contains(ball)) tilt.x+=0.7f;
         velocity=(velocity+tilt*(850*dt))*(1-4*dt);
         auto move=[&](float& position,float& speed,float bound){
             float old=position;
             position+=speed*dt;
             bool hit=position<10 || position>bound-10;
             for(Box b:Levels[level].walls) if(b.w) hit|=Box{b.x-10,b.y-10,b.w+20,b.h+20}.contains(ball);
-            for(int i:pad) hit|=(ball-Pads[i]).length()<24;
+            for(int i:pad) if(i>=0) hit|=(ball-board().pads[i]).length()<24;
             if(hit) { position=old; speed*=-0.25f; }
         };
         move(ball.x,velocity.x,800);

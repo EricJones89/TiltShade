@@ -1,4 +1,4 @@
-# TILTSHADE · Five mazes
+# TILTSHADE · 60 mazes
 
 A single-plane Unreal Engine 5.5 C++ prototype. The HUD draws the board on the engine Entry map. No imported assets or plugins are required.
 
@@ -6,8 +6,8 @@ A single-plane Unreal Engine 5.5 C++ prototype. The HUD draws the board on the e
 
 Install UE 5.5 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport.
 
-1. Select a maze with the arrows above the board. Switching mazes clears placements.
-2. Tap or click three different rings. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
+1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
+2. Tap or click one ring per tower (three to six). The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
 3. Press Play while holding the phone steady. The moving lights restart at time zero. Tilt or use arrow keys to reach the green exit. The striped pad pushes right. The marked pipe protects the marble while its center is inside.
 4. Tap Pause at the top to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
 5. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Results are session-only.
@@ -33,4 +33,6 @@ Run from the repository root with a C++17 compiler.
 
     g++ -std=c++17 -Wall -Wextra Tests/Maze.cpp -o /tmp/tiltshade-test && /tmp/tiltshade-test
 
-Tests exercise the portable simulation including a complete route. Unreal compilation, HUD, touch input and device motion still need validation. The striped boost and protected pipe area are placeholders for physical ramps and enclosed pipes. The board uses 2D collision and ray casting.
+Tests exercise the portable simulation including a complete route for all 60 stages. Unreal compilation, HUD, touch input and device motion still need validation. The striped boost and protected pipe area are placeholders for physical ramps and enclosed pipes. The board uses 2D collision and ray casting.
+
+See the [campaign guide](Campaign.md) for all six chapters. Run `python3 Tools/campaign.py` to regenerate stages 6–60 and their test paths.
