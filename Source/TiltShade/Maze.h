@@ -14,15 +14,34 @@ struct Box {
     float x,y,w,h;
     bool contains(Point p) const { return p.x>=x && p.x<=x+w && p.y>=y && p.y<=y+h; }
 };
-constexpr Box Walls[]={{180,0,28,280},{380,120,28,280},{580,0,28,280}};
+enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe };
+struct Level {
+    Tower inventory[3];
+    Box walls[5];
+};
+constexpr Level Levels[]={
+    {{Tower::Sentinel,Tower::Watchman,Tower::Beacon},
+     {{180,0,28,280},{380,120,28,280},{580,0,28,280}}},
+    {{Tower::Floodlight,Tower::Beacon,Tower::Watchman},
+     {{180,95,28,305},{380,0,28,275},{580,120,28,280},{0,250,105,26},{645,175,155,26}}},
+    {{Tower::Twins,Tower::Sentinel,Tower::Strobe},
+     {{165,0,28,300},{375,115,28,285},{560,0,28,305},{0,250,100,25},{670,200,130,25}}},
+    {{Tower::Strobe,Tower::Floodlight,Tower::Twins},
+     {{175,105,28,295},{375,0,28,295},{565,105,28,295},{283,115,92,25},{473,224,92,20}}},
+    {{Tower::Watchman,Tower::Twins,Tower::Strobe},
+     {{175,0,28,305},{370,100,28,300},{565,0,28,310},{0,260,112,25},{650,160,150,25}}}
+};
+constexpr int LevelCount=sizeof(Levels)/sizeof(Level);
 constexpr Point Pads[]={{90,80},{90,330},{285,205},{310,335},{490,65},{490,270},{710,300}};
 constexpr Point Goal{735,60};
 constexpr Box Pipe{440,160,100,75}, Ramp{250,48,85,44};
 constexpr float Pi=3.14159265f;
-enum class Phase { Build, Run, Won, Lost };
+enum class Phase { Build, Run, Paused, Won, Lost };
 struct Maze {
     Phase phase=Phase::Build;
-    int pad[3]={-1,-1,-1}, selected=0, aim=0, spin=1;
+    int level=0;
+    Tower type(int k) const { return Levels[level].inventory[k]; }
+    int pad[3]={-1,-1,-1}, selected=0, aim=0, spin=1, offset=0;
     Point ball{55,195}, velocity{};
     float health=100, time=0;
     bool ready() const { return pad[0]>=0 && pad[1]>=0 && pad[2]>=0; }
@@ -30,8 +49,10 @@ struct Maze {
         if(phase!=Phase::Build || i<0 || i>=7) return;
         for(int k=0;k<3;k++) if(pad[k]==i) {
             selected=k;
-            if(k==0) aim=(aim+1)%8;
-            if(k==1) spin=-spin;
+            if(type(k)==Tower::Sentinel) aim=(aim+1)%8;
+            if(type(k)==Tower::Floodlight) aim=(aim+2)%8;
+            if(type(k)==Tower::Twins) offset=(offset+1)%4;
+            if(type(k)==Tower::Watchman) spin=-spin;
             return;
         }
         pad[selected]=i;
@@ -41,14 +62,38 @@ struct Maze {
         ball={55,195}; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
-    float angle(int k) const { return k==0?aim*Pi/4:spin*time*Pi/4; }
-    float width(int k) const { return k==0?Pi/4:k==1?35*Pi/180:2*Pi; }
-    float range(int k) const { return k==0?255:k==1?350:108; }
+    bool lit(int k) const {
+        return type(k)!=Tower::Strobe || std::fmod(time,5.f)<2;
+    }
+    float angle(int k) const {
+        if(type(k)==Tower::Watchman) return spin*time*Pi/4;
+        if(type(k)==Tower::Twins) return (offset+time)*Pi/4;
+        return aim*Pi/4;
+    }
+    float width(int k) const {
+        switch(type(k)) {
+            case Tower::Sentinel: return Pi/4;
+            case Tower::Floodlight: return 2*Pi/3;
+            case Tower::Twins: return Pi/6;
+            case Tower::Watchman: return 35*Pi/180;
+            default: return 2*Pi;
+        }
+    }
+    float range(int k) const {
+        switch(type(k)) {
+            case Tower::Watchman: return 350;
+            case Tower::Beacon: return 108;
+            case Tower::Floodlight: return 160;
+            case Tower::Strobe: return 195;
+            default: return 255;
+        }
+    }
     // Clip a ray against each wall using the two axis intervals.
     float reach(int k,Point d) const {
         Point p=Pads[pad[k]];
         float limit=range(k);
-        for(Box b:Walls) {
+        for(Box b:Levels[level].walls) {
+            if(!b.w) continue;
             float lo=0,hi=limit;
             auto clip=[&](float a,float v,float size){
                 if(std::abs(v)<1e-6f) return a<=0 && a+size>=0;
@@ -64,11 +109,19 @@ struct Maze {
     float damage() const {
         if(Pipe.contains(ball)) return 0;
         float rate=0;
-        for(int k=0;k<3;k++) if(pad[k]>=0) {
+        for(int k=0;k<3;k++) if(pad[k]>=0 && lit(k)) {
             Point d=ball-Pads[pad[k]];
             float r=d.length();
-            if(r==0 || ((k==2 || d.x*std::cos(angle(k))+d.y*std::sin(angle(k))>=r*std::cos(width(k)/2))
-                && r<=reach(k,d*(1/r)))) rate+=k==1?25:20;
+            float projection=d.x*std::cos(angle(k))+d.y*std::sin(angle(k));
+            if(type(k)==Tower::Twins) projection=std::abs(projection);
+            if(r>0 && ((width(k)<2*Pi && projection<r*std::cos(width(k)/2))
+                || r>reach(k,d*(1/r)))) continue;
+            switch(type(k)) {
+                case Tower::Floodlight: rate+=15; break;
+                case Tower::Watchman: rate+=25; break;
+                case Tower::Strobe: rate+=35; break;
+                default: rate+=20;
+            }
         }
         return rate;
     }
@@ -82,7 +135,7 @@ struct Maze {
             float old=position;
             position+=speed*dt;
             bool hit=position<10 || position>bound-10;
-            for(Box b:Walls) hit|=Box{b.x-10,b.y-10,b.w+20,b.h+20}.contains(ball);
+            for(Box b:Levels[level].walls) if(b.w) hit|=Box{b.x-10,b.y-10,b.w+20,b.h+20}.contains(ball);
             for(int i:pad) hit|=(ball-Pads[i]).length()<24;
             if(hit) { position=old; speed*=-0.25f; }
         };

@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "../Source/TiltShade/Maze.h"
 #include <cassert>
 using namespace Shade;
@@ -31,4 +32,39 @@ int main(){
         }
     }
     assert(m.phase==Phase::Won);
+    Maze t;
+    t.level=2;
+    t.place(0);
+    for(float x:{40.f,140.f}) {
+        t.ball={x,80};
+        assert(t.damage()==20);
+    }
+    t.place(0); assert(t.damage()==0);
+    t.selected=1; t.place(1); t.place(6);
+    t.ball={750,300};
+    assert(t.damage()==35);
+    t.time=2; assert(t.damage()==0);
+    t.time=5; assert(t.damage()==35);
+    t.phase=Phase::Paused; t.step({1,0},.01f);
+    assert(t.time==5 && t.ball.x==750);
+    for(int i=0;i<LevelCount;i++){
+        Maze run;
+        run.level=i;
+        for(auto p:Pads) for(auto wall:Levels[i].walls) assert(!wall.contains(p));
+        run.place(0); run.place(1); run.place(i%2?2:3);
+        run.reset(true);
+        float first=i%2?48:350,second=i%2?350:50;
+        for(Point target:{Point{140,195},Point{140,first},Point{235,first},
+                          Point{235,second},Point{440,second},Point{440,first},
+                          Point{630,first},Point{630,60},Goal}){
+            for(int n=0;n<600 && run.phase==Phase::Run;n++){
+                Point d=target-run.ball;
+                Point force=d*.05f-run.velocity*.009f;
+                run.step(force*(1/std::max(1.f,force.length())),1.f/120);
+                if(d.length()<3 && run.velocity.length()<10) break;
+            }
+        }
+        printf("%d %f %f %f\n",i,run.ball.x,run.ball.y,run.health);
+        assert(run.phase==Phase::Won);
+    }
 }

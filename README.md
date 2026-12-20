@@ -1,4 +1,4 @@
-# TILTSHADE · First Light
+# TILTSHADE · Five mazes
 
 A single-plane Unreal Engine 5.5 C++ prototype. The HUD draws the board on the engine Entry map. No imported assets or plugins are required.
 
@@ -6,14 +6,26 @@ A single-plane Unreal Engine 5.5 C++ prototype. The HUD draws the board on the e
 
 Install UE 5.5 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport.
 
-1. Tap or click three different rings. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring.
-2. Tap a placed Sentinel to turn it 45 degrees. Tap the Watchman to reverse its sweep. The Beacon shines in every direction. Play resets the sweep to the right.
-3. Press Play while holding the phone steady. Tilt or use arrow keys to reach the green exit. Recenter resets neutral tilt. Retry preserves placement. Rebuild returns to planning.
-4. The marble center determines exposure. Sentinel and Beacon cost 20 HP/s each and Watchman costs 25. Damage stacks. No healing. Empty rings are passable.
+1. Select a maze with the arrows above the board. Switching mazes clears placements.
+2. Tap or click three different rings. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
+3. Press Play while holding the phone steady. The moving lights restart at time zero. Tilt or use arrow keys to reach the green exit. The striped pad pushes right. The marked pipe protects the marble while its center is inside.
+4. Tap Pause at the top to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
+5. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Results are session-only.
+
+| Tower | Behavior | Tap adjustment | HP per second |
+| --- | --- | --- | --- |
+| Sentinel | 45° cone | Turn 45° | 20 |
+| Watchman | Rotating 35° cone | Reverse sweep | 25 |
+| Beacon | Short circular light | Fixed | 20 |
+| Floodlight | Wide 120° cone | Turn 90° | 15 |
+| Twins | Two opposite rotating cones | Shift start 45° | 20 |
+| Strobe | Two seconds on, three off | Fixed | 35 |
 
 ## iPhone check
 
 On a Mac with compatible Xcode and UE iOS support, configure a unique bundle ID and Apple signing team in Project Settings, provision your device and enable Developer Mode. Connect and trust the iPhone, then use Platforms > iOS > Quick Launch for the device. Check all four tilt directions and Recenter in landscape before tuning sensitivity.
+
+For a development archive on the configured Mac, run `bash Scripts/package-ios.sh` from the project root. If Unreal is installed elsewhere, set `UE_ROOT` to the UE_5.5 folder first. The script calls Unreal Automation Tool and archives under `Saved/IOSBuild`. Signing certificates and provisioning profiles must be available locally. Keep them out of Git.
 
 ## Standalone checks
 

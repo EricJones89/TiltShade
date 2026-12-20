@@ -28,15 +28,28 @@ void AShadeHUD::DrawHUD()
     pc.GetInputTouchState(ETouchIndex::Touch1,x,y,down);
     if(!down) down=pc.IsInputKeyDown(EKeys::LeftMouseButton) && pc.GetMousePosition(x,y);
     Point tap{(x-ox)/s,(y-oy)/s};
+    auto changeLevel=[&](int delta){
+        int index=(Game.level+delta+LevelCount)%LevelCount;
+        Game=Maze{};
+        Game.level=index;
+        Calibrated=false;
+    };
     if(down && !Held) {
         if(Game.phase==Phase::Build) {
+            if(tap.y<0 && tap.x<220) changeLevel(tap.x<110?-1:1);
             for(int i=0;i<7;i++) if((tap-Pads[i]).length()<36) Game.place(i);
             if(tap.y>405 && tap.x>=0 && tap.x<540) Game.selected=int(tap.x/180);
             if(tap.y>405 && tap.x>=550 && Game.ready()) { Game.reset(true); Calibrated=false; }
+        } else if(tap.y<0 && Game.phase==Phase::Run) {
+            Game.phase=Phase::Paused;
         } else if(tap.y>405) {
             if(tap.x<250) Game.reset(false);
             else if(tap.x>550) { Game.reset(true); Calibrated=false; }
-            else Calibrated=false;
+            else if(Game.phase==Phase::Won) changeLevel(1);
+            else {
+                if(Game.phase==Phase::Paused) Game.phase=Phase::Run;
+                Calibrated=false;
+            }
         }
     }
     Held=down;
@@ -72,45 +85,70 @@ void AShadeHUD::DrawHUD()
     DrawRect(ink,0,0,Canvas->SizeX,Canvas->SizeY);
     box({0,0,800,400},sea);
     for(int i=0;i<7;i++) circle(Pads[i],17,slate);
-    for(int k=0;k<3;k++) if(Game.pad[k]>=0) {
+    for(int k=0;k<3;k++) if(Game.pad[k]>=0 && Game.lit(k)) {
         Point p=Pads[Game.pad[k]];
         int rays=int(Game.width(k)*Game.range(k)/2);
-        for(int j=0;j<=rays;j++){
-            float a=Game.angle(k)+Game.width(k)*(float(j)/rays-.5f);
+        int beams=Game.type(k)==Tower::Twins?2:1;
+        for(int beam=0;beam<beams;beam++) for(int j=0;j<=rays;j++){
+            float a=Game.angle(k)+beam*Pi+Game.width(k)*(float(j)/rays-.5f);
             Point d{std::cos(a),std::sin(a)};
             line(p,p+d*Game.reach(k,d),C(.42,.19,.035),2.4f);
         }
     }
-    for(Box b:Walls) { box(b,slate); box({b.x,b.y,3,b.h},C(.23,.38,.49)); }
+    for(Box b:Levels[Game.level].walls) if(b.w) {
+        box(b,slate);
+        box({b.x,b.y,3,b.h},C(.23,.38,.49));
+        box({b.x,b.y,b.w,3},C(.28,.46,.56));
+    }
     box(Pipe,ink);
     label(TEXT("PIPE"),468,187,mint);
     box(Ramp,slate);
     label(TEXT(">>>"),275,60,mint);
     circle(Goal,26,mint);
     label(TEXT("EXIT"),716,50,mint);
+    const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
+                          TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
+    const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
     for(int k=0;k<3;k++) if(Game.pad[k]>=0){
         Point p=Pads[Game.pad[k]];
-        circle(p,14,gold);
-        label(k==0?TEXT("S"):k==1?TEXT("W"):TEXT("B"),p.x-6,p.y-10,C::White);
+        box({p.x-12,p.y-12,24,24},ink);
+        circle(p,16,Game.lit(k)?gold:slate);
+        if(Game.phase==Phase::Build && Game.selected==k) circle(p,21,mint);
+        label(symbols[int(Game.type(k))],p.x-6,p.y-10,C::White);
     }
     C marble=Game.damage()>0?C::Red:C::White;
     for(int i=1;i<=10;i++) circle(Game.ball,i,marble);
     bool build=Game.phase==Phase::Build;
-    label(TEXT("TILTSHADE"),0,-48,mint);
+
     if(build){
-        label(TEXT("Tap a pad to place. Tap S to turn or W to reverse."),160,-48,C::White);
-        const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon")};
+        label(FString::Printf(TEXT("<    0%d / 05    >"),Game.level+1),23,-48,mint);
+        label(TEXT("Tap a ring to place or move. Tap a tower to adjust."),225,-48,C::White);
+
         for(int i=0;i<3;i++){
             box({180.f*i,410,170,52},Game.selected==i?mint:slate);
-            label(FString(names[i])+(Game.pad[i]>=0?TEXT(" +"):TEXT("")),180*i+14,425,Game.selected==i?ink:C::White);
+            label(FString(names[int(Game.type(i))])+(Game.pad[i]>=0?TEXT(" +"):TEXT("")),180*i+14,425,Game.selected==i?ink:C::White);
         }
         label(Game.ready()?TEXT("PLAY  >"):TEXT("Place all three"),595,425,gold);
     } else {
-        label(Game.phase==Phase::Won?TEXT("ESCAPED"):Game.phase==Phase::Lost?TEXT("EXTINGUISHED"):TEXT("Reach the green exit"),170,-48,C::White);
+        bool won=Game.phase==Phase::Won;
+        bool paused=Game.phase==Phase::Paused;
+        label(FString::Printf(TEXT("TILTSHADE   /   0%d"),Game.level+1),0,-48,mint);
+        label(won?TEXT("ESCAPED"):Game.phase==Phase::Lost?TEXT("EXTINGUISHED"):
+              paused?TEXT("PAUSED"):TEXT("Pause  II"),235,-48,C::White);
+        label(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),415,-48,marble);
         box({520,-44,280,14},slate);
         box({520,-44,Game.health*2.8f,14},marble);
+        if(won || paused || Game.phase==Phase::Lost){
+            box({220,150,360,100},ink);
+            FString result=won?FString::Printf(TEXT("Escaped   /   %d stars"),Game.health>=100?3:Game.health>=50?2:1):
+                paused?TEXT("Paused"):TEXT("Health depleted");
+            label(result,286,174,gold);
+            label(FString::Printf(TEXT("%.1f seconds"),Game.time),329,208,mint);
+        }
         label(TEXT("Rebuild"),12,425,mint);
-        label(TEXT("Recenter"),350,425,mint);
+        if(Game.phase!=Phase::Lost)
+            label(won?(Game.level==LevelCount-1?TEXT("First maze"):TEXT("Next maze")):
+                  paused?TEXT("Resume"):TEXT("Recenter"),350,425,mint);
         label(TEXT("Retry"),700,425,mint);
     }
 }
