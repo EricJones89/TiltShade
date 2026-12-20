@@ -15,25 +15,20 @@ struct Box {
     bool contains(Point p) const { return p.x>=x && p.x<=x+w && p.y>=y && p.y<=y+h; }
 };
 enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe };
+struct Crossing {
+    float x,y,dx,dy;
+    Point center() const { return {x,y}; }
+    Point axis() const { return {dx,dy}; }
+};
 struct Level {
     Tower inventory[6];
-    Box walls[21];
+    Box walls[23];
     const char* name;
     int count=3;
-    Point pads[10]={{90,80},{90,330},{285,205},{310,335},{490,65},{490,270},{710,300}};
-    Box pipe{440,160,100,75}, ramp{250,48,85,44};
+    Point pads[10];
+    Crossing sites[4];
 };
 constexpr Level Levels[]={
-    {{Tower::Sentinel,Tower::Watchman,Tower::Beacon},
-     {{180,0,28,280},{380,120,28,280},{580,0,28,280}},"First Light"},
-    {{Tower::Floodlight,Tower::Beacon,Tower::Watchman},
-     {{180,95,28,305},{380,0,28,275},{580,120,28,280},{0,250,105,26},{645,175,155,26}},"Backwash"},
-    {{Tower::Twins,Tower::Sentinel,Tower::Strobe},
-     {{165,0,28,300},{375,115,28,285},{560,0,28,305},{0,250,100,25},{670,200,130,25}},"Twin Reefs"},
-    {{Tower::Strobe,Tower::Floodlight,Tower::Twins},
-     {{175,105,28,295},{375,0,28,295},{565,105,28,295},{283,115,92,25},{473,224,92,20}},"Flash Point"},
-    {{Tower::Watchman,Tower::Twins,Tower::Strobe},
-     {{175,0,28,305},{370,100,28,300},{565,0,28,310},{0,260,112,25},{650,160,150,25}},"Night Watch"},
 #include "Campaign.inl"
 };
 constexpr int LevelCount=sizeof(Levels)/sizeof(Level);
@@ -47,9 +42,21 @@ struct Maze {
     const Level& board() const { return Levels[level]; }
     Tower type(int k) const { return Levels[level].inventory[k]; }
     int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, aim=0, floodAim=0, spin=1, offset=0;
-    Point ball{55,195}, velocity{};
+    Point ball{50,250}, velocity{};
     float health=100, time=0;
-    bool ready() const { return std::find(pad,pad+board().count,-1)==pad+board().count; }
+    int ramp=-1, pipe=-1, crossing=-1;
+    float progress=0;
+    Point direction{};
+    bool airborne() const { return crossing>=0 && crossing==ramp; }
+    bool sheltered() const { return crossing>=0 && crossing==pipe; }
+    void cycle(int site) {
+        if(phase!=Phase::Build || site<0 || site>=4) return;
+        if(site==pipe) pipe=-1;
+        else if(site==ramp) { ramp=pipe; pipe=site; }
+        else if(ramp<0 || pipe>=0) ramp=site;
+        else pipe=site;
+    }
+    bool ready() const { return ramp>=0 && pipe>=0 && std::find(pad,pad+board().count,-1)==pad+board().count; }
     void place(int i) {
         if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
         for(int k=0;k<board().count;k++) if(pad[k]==i) {
@@ -64,7 +71,7 @@ struct Maze {
         for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
     void reset(bool run) {
-        ball=level<5?Point{55,195}:Point{50,250}; velocity={}; health=100; time=0;
+        crossing=-1; progress=0; ball={50,250}; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
     bool lit(int k) const {
@@ -112,7 +119,7 @@ struct Maze {
         return limit;
     }
     float damage() const {
-        if(board().pipe.contains(ball)) return 0;
+        if(sheltered()) return 0;
         float rate=0;
         for(int k=0;k<board().count;k++) if(pad[k]>=0 && lit(k)) {
             Point d=ball-board().pads[pad[k]];
@@ -134,7 +141,21 @@ struct Maze {
         if(phase==Phase::Build) { time+=dt; return; }
         if(phase!=Phase::Run) return;
         time+=dt;
-        if(board().ramp.contains(ball)) tilt.x+=0.7f;
+        if(crossing>=0) {
+            progress=std::min(1.f,progress+dt/(airborne()?.28f:.55f));
+            ball=board().sites[crossing].center()+direction*(48*progress-24);
+            if(progress>=1) {
+                velocity=direction*(airborne()?145.f:65.f);
+                crossing=-1;
+            }
+        } else {
+            roll(tilt,dt);
+        }
+        health=std::max(0.f,health-damage()*dt);
+        if(health<=0) phase=Phase::Lost;
+        else if((ball-Goal).length()<26) phase=Phase::Won;
+    }
+    void roll(Point tilt,float dt) {
         velocity=(velocity+tilt*(850*dt))*(1-4*dt);
         auto move=[&](float& position,float& speed,float bound){
             float old=position;
@@ -146,9 +167,22 @@ struct Maze {
         };
         move(ball.x,velocity.x,800);
         move(ball.y,velocity.y,400);
-        health=std::max(0.f,health-damage()*dt);
-        if(health<=0) phase=Phase::Lost;
-        else if((ball-Goal).length()<26) phase=Phase::Won;
+        // Only enter head-on. The 24-unit landing clears walls and tower bases.
+        for(int site:{ramp,pipe}) {
+            const Crossing& gate=board().sites[site];
+            Point d=ball-gate.center();
+            Point axis=gate.axis();
+            float along=d.x*axis.x+d.y*axis.y;
+            float lateral=d.x*axis.y-d.y*axis.x;
+            float speed=velocity.x*axis.x+velocity.y*axis.y;
+            if(std::abs(along)<=24 && std::abs(lateral)<=14 && speed*along<0) {
+                crossing=site;
+                direction=axis*(along<0?1.f:-1.f);
+                progress=0;
+                velocity={};
+                return;
+            }
+        }
     }
 };
 }

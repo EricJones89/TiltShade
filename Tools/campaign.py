@@ -40,7 +40,7 @@ def values(items):
 
 boards=[]
 routes=[]
-guide=['# TILTSHADE campaign','', 'Every maze has four spare foundations. Each chapter stays on one floor.']
+guide=['# TILTSHADE campaign','', 'Every maze has four spare foundations. Choose two of four wall sites for a fast exposed ramp and a sheltered pipe. Each chapter stays on one floor.']
 seen=set()
 for chapter,(region,names) in enumerate(chapters):
     guide+=['',f'## {region}', '', '| Stage | Inventory |','| --- | --- |']
@@ -48,25 +48,28 @@ for chapter,(region,names) in enumerate(chapters):
         n=10*chapter+j+1
         inventory=[towers[int(i)] for i in mixes[chapter].split()[j]]
         guide.append(f'| {n:02} · {name} | {", ".join(inventory)} |')
-        if n<=5: continue
-        rng=random.Random(n)
+
+        rng=random.Random(6000+n)
         for attempt in range(200000):
             blocked=rng.sample(edges,10+chapter*2+j%2)
             route=path(set(blocked))
             if route and len(route)==10+2*min(4,chapter) and tuple(route) not in seen: break
         else: raise ValueError(n)
         seen.add(tuple(route))
+        # Close two passages on the reference route. Two other walls offer shortcuts.
+        gates=rng.sample([tuple(sorted(pair)) for pair in zip(route[1:-2],route[2:-1])],2)
+        sites=gates+rng.sample(blocked,2)
+        rng.shuffle(sites)
+        blocked.extend(gates)
         walls=[]
         for (x,y),(u,v) in blocked:
             walls.append((100*u-8,100*y,16,100) if x!=u else (100*x,100*v-8,100,16))
-        ramp=rng.choice([(x*100+78,y*100+28,44,44) for (x,y),(u,v) in zip(route,route[1:]) if u>x])
-        pipe=rng.choice(route[2:-1])
         off=[c for c in cells if c not in route]
-        pads=rng.sample(off,len(inventory))+rng.sample([c for c in route[1:-1] if c!=pipe],4)
+        pads=rng.sample(off,len(inventory))+rng.sample([c for c in route[1:-1]],4)
         rng.shuffle(pads)
-        px,py=point(pipe)
+        sockets=[((x+u)*50+50,(y+v)*50+50,u-x,v-y) for (x,y),(u,v) in sites]
         types=','.join('Tower::'+t for t in inventory)
-        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads))+',\n     {'+f'{px-28},{py-33},56,66'+'},{'+','.join(map(str,ramp))+'}},')
-        routes.append('    '+values(map(point,route))+',')
+        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads)) + ',\n     '+values(sockets)+'},')
+        routes.append('    {'+str(sites.index(gates[0]))+','+str(sites.index(gates[1]))+','+values(map(point,route))+'},')
 for filename,lines in [('Source/TiltShade/Campaign.inl',boards),('Tests/Routes.inl',routes),('Campaign.md',guide)]:
     Path(filename).write_text('\n'.join(lines)+'\n')

@@ -40,7 +40,19 @@ void AShadeHUD::DrawHUD()
         if(Game.phase==Phase::Build) {
             if(tap.y<0 && tap.x<220) changeLevel(tap.x<110?-1:1);
             if(tap.y<0 && tap.x>=220 && tap.x<440) changeLevel(10-Game.level%10);
-            for(int i=0;i<Game.board().count+4;i++) if((tap-Game.board().pads[i]).length()<36) Game.place(i);
+            // A wall socket and a tower pad can be just 50 units apart.
+            float nearest=36;
+            int pad=-1, site=-1;
+            for(int i=0;i<Game.board().count+4;i++){
+                float distance=(tap-Game.board().pads[i]).length();
+                if(distance<nearest) { nearest=distance; pad=i; }
+            }
+            for(int i=0;i<4;i++){
+                float distance=(tap-Game.board().sites[i].center()).length();
+                if(distance<nearest) { nearest=distance; site=i; }
+            }
+            if(site>=0) Game.cycle(site);
+            else if(pad>=0) Game.place(pad);
             if(tap.y>405 && tap.x>=0 && tap.x<600) Game.selected=int(tap.x*Game.board().count/600);
             if(tap.y>405 && tap.x>=600 && Game.ready()) { Game.reset(true); Calibrated=false; }
         } else if(tap.y<0 && Game.phase==Phase::Run) {
@@ -105,10 +117,28 @@ void AShadeHUD::DrawHUD()
         box({b.x,b.y,3,b.h},C(.23,.38,.49));
         box({b.x,b.y,b.w,3},C(.28,.46,.56));
     }
-    box(stage.pipe,ink);
-    label(TEXT("PIPE"),stage.pipe.x+6,stage.pipe.y+22,mint);
-    box(stage.ramp,slate);
-    label(TEXT(">>>"),stage.ramp.x+4,stage.ramp.y+10,mint);
+    bool build=Game.phase==Phase::Build;
+    C cyan(.08,.65,1);
+    for(int i=0;i<4;i++){
+        Point center=stage.sites[i].center(), axis=stage.sites[i].axis();
+        Point side{-axis.y,axis.x};
+        if(i!=Game.ramp && i!=Game.pipe){
+            if(build){
+                box({center.x-14,center.y-14,28,28},ink);
+                line(center-axis*9,center+axis*9,mint,3);
+                line(center-side*9,center+side*9,mint,3);
+            }
+            continue;
+        }
+        bool jump=i==Game.ramp;
+        line(center-axis*25,center+axis*25,jump?gold:cyan,31);
+        line(center-axis*25,center+axis*25,ink,25);
+        for(float sign:{-1.f,1.f}){
+            Point edge=center+axis*(sign*19);
+            line(edge-side*13,edge+side*13,jump?gold:cyan,4);
+        }
+        label(jump?TEXT("R"):TEXT("P"),center.x-6,center.y-10,jump?gold:cyan);
+    }
     circle(Goal,26,mint);
     label(TEXT("EXIT"),716,50,mint);
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
@@ -122,20 +152,24 @@ void AShadeHUD::DrawHUD()
         label(symbols[int(Game.type(k))],p.x-6,p.y-10,C::White);
     }
     C marble=Game.damage()>0?C::Red:C::White;
-    for(int i=1;i<=10;i++) circle(Game.ball,i,marble);
-    bool build=Game.phase==Phase::Build;
+    float lift=Game.airborne()?std::sin(Game.progress*Pi):0.f;
+    if(Game.airborne()) circle(Game.ball,9,ink);
+    if(Game.sheltered()) circle(Game.ball,9,cyan);
+    else for(int i=1;i<=10+4*lift;i++) circle(Game.ball-Point{0,12*lift},i,marble);
 
     if(build){
         label(FString::Printf(TEXT("<    %02d / 60    >"),Game.level+1),23,-48,mint);
         label(FString(UTF8_TO_TCHAR(stage.name)),225,-48,gold);
-        label(TEXT("Tap ring to place, tower to adjust"),445,-48,C::White);
+        label(Game.ramp<0?TEXT("Tap + to place a ramp"):
+              Game.pipe<0?TEXT("Tap another + for a pipe"):
+              TEXT("Tap R to swap. Rings for towers"),445,-48,C::White);
 
         for(int i=0;i<stage.count;i++){
             box({slot*i,410,slot-4,52},Game.selected==i?mint:slate);
             if(Game.pad[i]>=0) box({slot*i,458,slot-4,4},gold);
             label(FString(names[int(Game.type(i))]),slot*i+6,425,Game.selected==i?ink:C::White);
         }
-        label(Game.ready()?TEXT("PLAY  >"):TEXT("Place all towers"),620,425,gold);
+        label(Game.ready()?TEXT("PLAY  >"):TEXT("Finish setup"),620,425,gold);
     } else {
         bool won=Game.phase==Phase::Won;
         bool paused=Game.phase==Phase::Paused;

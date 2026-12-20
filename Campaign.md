@@ -1,6 +1,6 @@
 # TILTSHADE campaign
 
-Every maze has four spare foundations. Each chapter stays on one floor.
+Every maze has four spare foundations. Choose two of four wall sites for a fast exposed ramp and a sheltered pipe. Each chapter stays on one floor.
 
 ## Breakwater
 

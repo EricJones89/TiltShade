@@ -6,76 +6,46 @@ int main(){
     Maze m;
     m.reset(true);
     assert(m.phase==Phase::Build);
-    m.place(0); m.place(1); m.place(3);
+    m.place(0); m.place(1); m.place(2);
+    assert(!m.ready());
+    m.cycle(0); m.cycle(1);
     assert(m.ready());
-    m.ball={145,80}; assert(m.damage()==20);
-    m.ball={240,80}; assert(m.damage()==0);
-    m.place(0); assert(m.aim==1);
-    m.place(1); assert(m.spin==-1);
-    m.reset(true);
-    m.place(4); assert(m.pad[1]==1);
-    for(int i=0;i<120;i++) m.step({1,0},1.f/120);
-    assert(m.ball.x<170);
-    m.ball=m.board().pads[0]; m.velocity={}; m.health=.05f;
+    m.cycle(0);
+    assert(m.ramp==1 && m.pipe==0);
+    m.cycle(0); assert(!m.ready());
+    m.cycle(2); m.reset(true);
+    m.cycle(1); assert(m.ramp==1);
+    m.ball={350,50}; assert(m.damage()>0);
+    m.ball={520,50}; assert(m.damage()==0);
+    m.ball={350,50}; m.health=.05f;
     m.step({},.008f); assert(m.phase==Phase::Lost);
-    m.reset(false); m.selected=2; m.place(5);
-    m.ball={490,215}; assert(m.damage()==0);
-    m.ball={490,240}; assert(m.damage()==20);
     m.reset(true);
-    for(Point target: {Point{140,340},Point{235,340},Point{235,65},Point{450,65},
-                       Point{450,345},Point{670,345},Goal}){
-        for(int i=0;i<600 && m.phase==Phase::Run;i++){
-            Point delta=target-m.ball;
-            Point control=delta*.05f-m.velocity*.009f;
-            m.step(control*(1/std::max(1.f,control.length())),1.f/120);
-            if(delta.length()<3 && m.velocity.length()<10) break;
-        }
-    }
-    assert(m.phase==Phase::Won);
-    Maze t;
-    t.level=2;
-    t.place(0);
-    for(float x:{40.f,140.f}) {
-        t.ball={x,80};
-        assert(t.damage()==20);
-    }
-    t.place(0); assert(t.damage()==0);
-    t.selected=1; t.place(1); t.place(6);
-    t.ball={750,300};
-    assert(t.damage()==35);
-    t.time=2; assert(t.damage()==0);
-    t.time=5; assert(t.damage()==35);
-    t.phase=Phase::Paused; t.step({1,0},.01f);
-    assert(t.time==5 && t.ball.x==750);
-    for(int i=0;i<5;i++){
-        Maze run;
-        run.level=i;
-        for(auto p:run.board().pads) for(auto wall:Levels[i].walls) if(wall.w) assert(!wall.contains(p));
-        run.place(0); run.place(1); run.place(i%2?2:3);
-        run.reset(true);
-        float first=i%2?48:350,second=i%2?350:50;
-        for(Point target:{Point{140,195},Point{140,first},Point{235,first},
-                          Point{235,second},Point{440,second},Point{440,first},
-                          Point{630,first},Point{630,60},Goal}){
-            for(int n=0;n<600 && run.phase==Phase::Run;n++){
-                Point d=target-run.ball;
-                Point force=d*.05f-run.velocity*.009f;
-                run.step(force*(1/std::max(1.f,force.length())),1.f/120);
-                if(d.length()<3 && run.velocity.length()<10) break;
-            }
-        }
-        printf("%d %f %f %f\n",i,run.ball.x,run.ball.y,run.health);
-        assert(run.phase==Phase::Won);
-    }
+    m.phase=Phase::Paused; m.step({1,0},.01f);
+    assert(m.time==0 && m.ball.x==50);
+    struct Route { int ramp,pipe; Point points[20]; };
     static_assert(LevelCount==60);
-    constexpr Point routes[][20]={
+    Maze twins;
+    twins.level=2;
+    twins.place(0);
+    for(float sign:{-1.f,1.f}) {
+        twins.ball=twins.board().pads[0]+Point{30*sign,0};
+        assert(twins.damage()==20);
+    }
+    twins.place(0); assert(twins.damage()==0);
+    twins.selected=1; twins.place(1); twins.place(2);
+    assert(twins.lit(2));
+    twins.time=2; assert(!twins.lit(2));
+    twins.time=5; assert(twins.lit(2));
+    constexpr Route routes[]={
 #include "Routes.inl"
     };
-    static_assert(sizeof(routes)/sizeof(routes[0])==LevelCount-5);
-    for(int i=5;i<LevelCount;i++){
+    static_assert(sizeof(routes)/sizeof(routes[0])==LevelCount);
+    for(int i=0;i<LevelCount;i++){
         Maze setup;
         setup.level=i;
-        auto& route=routes[i-5];
+        auto& route=routes[i].points;
+        setup.cycle(routes[i].ramp);
+        setup.cycle(routes[i].pipe);
         auto& board=setup.board();
         for(int j=0;j<board.count+4;j++){
             Point p=board.pads[j];
@@ -86,6 +56,21 @@ int main(){
             if(!onRoute) setup.place(j);
         }
         assert(setup.ready());
+        for(int site:{setup.ramp,setup.pipe}) for(float sign:{-1.f,1.f}) {
+            Maze check=setup;
+            check.reset(true);
+            auto gate=board.sites[site];
+            Point direction=gate.axis()*sign;
+            check.ball=gate.center()-direction*25;
+            check.velocity=direction*150;
+            check.step(direction,1.f/120);
+            assert(check.crossing==site);
+            for(int tick=0;tick<70 && check.crossing>=0;tick++) check.step({},1.f/120);
+            assert(check.crossing==-1);
+            assert((check.ball-gate.center()-direction*24).length()<.01f);
+            check.reset(true);
+            assert(check.ramp==setup.ramp && check.pipe==setup.pipe);
+        }
         float best=0;
         do {
             for(int attempt=0;attempt<32 && best<30;attempt++){
@@ -95,16 +80,20 @@ int main(){
                     for(int j=0;j<taps;j++) run.place(run.pad[k]);
                 }
                 run.reset(true);
+                bool jumped=false, tunneled=false;
                 for(Point target:route){
                     if(!target.x) break;
                     for(int n=0;n<360 && run.phase==Phase::Run;n++){
                         Point d=target-run.ball;
                         Point force=d*.05f-run.velocity*.009f;
                         run.step(force*(1/std::max(1.f,force.length())),1.f/120);
+                        jumped|=run.airborne();
+                        tunneled|=run.sheltered();
+                        if(run.sheltered()) assert(run.damage()==0);
                         if(d.length()<4 && run.velocity.length()<12) break;
                     }
                 }
-                if(run.phase==Phase::Won) best=std::max(best,run.health);
+                if(run.phase==Phase::Won && jumped && tunneled) best=std::max(best,run.health);
             }
         } while(best<20 && std::next_permutation(setup.pad,setup.pad+board.count));
         printf("%d %s %.1f HP\n",i+1,board.name,best);
