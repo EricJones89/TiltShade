@@ -2,7 +2,7 @@
 # Run on the signing Mac after configuring the iOS project settings.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.5}"
+engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.6}"
 uat="$engine/Engine/Build/BatchFiles/RunUAT.sh"
 if [[ ! -f "$uat" ]]; then
     echo "Set UE_ROOT to the folder containing the Unreal Engine directory." >&2

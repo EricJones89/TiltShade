@@ -1,10 +1,10 @@
 # TILTSHADE · 60 mazes
 
-A single-plane Unreal Engine 5.5 C++ prototype. The HUD draws the board on the engine Entry map. No imported assets or plugins are required.
+A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the engine Entry map. No imported assets or plugins are required.
 
 ## Play in Unreal
 
-Install UE 5.5 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport.
+Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport.
 
 1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
 2. Tap or click one ring per tower (three to six). The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
@@ -26,7 +26,7 @@ Install UE 5.5 and a compatible C++ toolchain. Generate project files from TiltS
 
 On a Mac with compatible Xcode and UE iOS support, configure a unique bundle ID and Apple signing team in Project Settings, provision your device and enable Developer Mode. Connect and trust the iPhone, then use Platforms > iOS > Quick Launch for the device. Check all four tilt directions and Recenter in landscape before tuning sensitivity.
 
-For a development archive on the configured Mac, run `bash Scripts/package-ios.sh` from the project root. If Unreal is installed elsewhere, set `UE_ROOT` to the UE_5.5 folder first. The script calls Unreal Automation Tool and archives under `Saved/IOSBuild`. Signing certificates and provisioning profiles must be available locally. Keep them out of Git.
+For a development archive on the configured Mac, run `bash Scripts/package-ios.sh` from the project root. If Unreal is installed elsewhere, set `UE_ROOT` to the UE_5.6 folder first. The script calls Unreal Automation Tool and archives under `Saved/IOSBuild`. Signing certificates and provisioning profiles must be available locally. Keep them out of Git.
 
 ## Standalone checks
 
