@@ -116,7 +116,19 @@ int main(){
             check.velocity=direction*150;
             check.step(direction,1.f/120);
             assert(check.crossing==site);
-            for(int tick=0;tick<70 && check.crossing>=0;tick++) check.step({},1.f/120);
+            if(site==setup.pipe) assert(check.pulling());
+            float peak=0;
+            for(int tick=0;tick<70 && check.crossing>=0;tick++){
+                check.step({},1.f/120);
+                peak=std::max(peak,check.airHeight());
+            }
+            assert((peak>20)==(site==setup.ramp));
+            if(site==setup.ramp){
+                Maze slow=setup; slow.reset(true);
+                slow.ball=gate.center()-direction*23.5f; slow.velocity=direction*35;
+                slow.step(direction,1.f/120);
+                assert(slow.airborne() && slow.launchHeight<peak);
+            }
             assert(check.crossing==-1);
             assert((check.ball-gate.center()-direction*24).length()<.01f);
             check.reset(true);
@@ -143,7 +155,7 @@ int main(){
                             run.step(force*(1/std::max(1.f,force.length())),1.f/120);
                             jumped|=run.airborne();
                             tunneled|=run.sheltered();
-                            if(run.sheltered()) assert(run.damage()==0);
+                            if(run.sheltered() && !run.pulling()) assert(run.damage()==0);
                             if(d.length()<4 && run.velocity.length()<12) break;
                         }
                     }
