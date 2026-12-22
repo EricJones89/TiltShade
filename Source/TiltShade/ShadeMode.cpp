@@ -112,16 +112,16 @@ void AShadeHUD::DrawHUD()
         LastSupplyRefresh=now;
         if(Stock.ramps!=oldRamps || Stock.pipes!=oldPipes || Stock.refillAt!=oldRefillAt) SaveStock();
     }
-    float x=0,y=0;
+    float pointerX=0,pointerY=0;
     bool down=false;
-    pc.GetInputTouchState(ETouchIndex::Touch1,x,y,down);
+    pc.GetInputTouchState(ETouchIndex::Touch1,pointerX,pointerY,down);
     const bool touch=down;
-    const bool mouseValid=!touch && pc.GetMousePosition(x,y);
+    const bool mouseValid=!touch && pc.GetMousePosition(pointerX,pointerY);
     if(mouseValid) down=pc.IsInputKeyDown(EKeys::LeftMouseButton);
     if(ShowingTitle){
         DrawTitleScreen();
         const float unit=FMath::Min(Canvas->SizeX/900.f,Canvas->SizeY/540.f);
-        const Point pointer{(x-Canvas->SizeX*.5f)/unit,(y-Canvas->SizeY*.5f)/unit};
+        const Point pointer{(pointerX-Canvas->SizeX*.5f)/unit,(pointerY-Canvas->SizeY*.5f)/unit};
         if((down && !Held && PlayButton.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
             Game=Maze{};
             ShowingTitle=false;
@@ -131,7 +131,7 @@ void AShadeHUD::DrawHUD()
         Held=down;
         return;
     }
-    Point tap=layout.board({x,y});
+    Point tap=layout.board({pointerX,pointerY});
     auto changeLevel=[&](int delta){
         int index=(Game.level+delta+LevelCount)%LevelCount;
         Game=Maze{};
