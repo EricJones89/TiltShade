@@ -45,7 +45,7 @@ int main(){
             assert(a.x>=0 && a.y>=0 && z.x<=screen.x && z.y<=screen.y && noOverlap(card,TitleLayout::Back));
             for(int j=0;j<c;j++) assert(noOverlap(card,TitleLayout::chapterCard(j)));
         }
-        for(int n=3;n<=6;n++) for(int i=0;i<n;i++){
+        for(int n=3;n<=MaxTowerTypes;n++) for(int i=0;i<n;i++){
             Box b=LandscapeLayout::tower(n,i); verify(b);
             assert(b.x+b.w<0 && b.y>=0 && b.y+b.h<=400);
             for(int j=0;j<i;j++){

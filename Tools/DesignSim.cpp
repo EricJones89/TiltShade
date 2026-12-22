@@ -14,7 +14,7 @@ int main(){
     while(std::cin>>stage>>id){
         Level board{};
         int walls,routeCount;
-        std::cin>>board.count>>board.required>>board.sentinelHeading>>walls>>routeCount;
+        std::cin>>board.count>>board.required>>board.sentinelHeading>>board.needleHeading>>walls>>routeCount;
         for(int k=0;k<board.count;k++){int kind;std::cin>>kind;board.inventory[k]=Tower(kind);}
         for(int k=0;k<board.padCount();k++) std::cin>>board.pads[k].x>>board.pads[k].y;
         for(int k=0;k<walls;k++) std::cin>>board.walls[k].x>>board.walls[k].y>>board.walls[k].w>>board.walls[k].h;
@@ -36,8 +36,8 @@ int main(){
         if(run.phase!=Phase::Won){std::cout<<stage<<" "<<id<<" invalid\n";continue;}
         // Damage is additive. Evaluate each tower at every foundation with
         // all available starting directions, then enumerate combinations.
-        float costs[6][6]{};
-        int aims[6][6]{};
+        float costs[MaxTowerTypes][MaxFoundations]{};
+        int aims[MaxTowerTypes][MaxFoundations]{};
         Maze probe; probe.level=stage; probe.designBoard=&board;
         for(int k=0;k<board.count;k++){
             int configs=1;
@@ -59,18 +59,32 @@ int main(){
                 probe.pad[k]=-1;
             }
         }
-        int assignment[6], best[6]{}, worst[6]{};
+        int assignment[MaxTowerTypes], best[MaxTowerTypes]{}, worst[MaxTowerTypes]{};
         float low=1e6, high=0; int wins=0, total=0;
         unsigned winningTypes=0, winningSkipped=0;
-        int bestAim[6]{}, worstAim[6]{}, winsByEmpty[6]{};
-        float emptyCost[6]; std::fill(emptyCost,emptyCost+6,1e6f);
-        int emptyChoice[6][6]{}, emptyAim[6][6]{};
-        float towerCost[6]; std::fill(towerCost,towerCost+6,1e6f);
-        int towerChoice[6][6]{}, towerAim[6][6]{};
+        int bestAim[MaxTowerTypes]{}, worstAim[MaxTowerTypes]{}, winsByEmpty[MaxFoundations]{};
+        float emptyCost[MaxFoundations]; std::fill(emptyCost,emptyCost+MaxFoundations,1e6f);
+        int emptyChoice[MaxFoundations][MaxTowerTypes]{}, emptyAim[MaxFoundations][MaxTowerTypes]{};
+        float towerCost[MaxTowerTypes]; std::fill(towerCost,towerCost+MaxTowerTypes,1e6f);
+        int towerChoice[MaxTowerTypes][MaxTowerTypes]{}, towerAim[MaxTowerTypes][MaxTowerTypes]{};
+        int needle=-1;
+        for(int k=0;k<board.count;k++) if(board.inventory[k]==Tower::Needle) needle=k;
+        float needlePadCost[MaxFoundations]; std::fill(needlePadCost,needlePadCost+MaxFoundations,1e6f);
+        int needleChoice[MaxFoundations][MaxTowerTypes]{}, needleAim[MaxFoundations][MaxTowerTypes]{};
         std::function<void(int,int,unsigned,float)> visit=[&](int k,int used,unsigned mask,float cost){
             if(k==board.count){
                 if(used!=board.required) return;
                 ++total;
+                if(needle>=0 && assignment[needle]>=0){
+                    const int p=assignment[needle];
+                    if(cost<needlePadCost[p]){
+                        needlePadCost[p]=cost;
+                        for(int t=0;t<board.count;t++){
+                            needleChoice[p][t]=assignment[t];
+                            needleAim[p][t]=assignment[t]<0?0:aims[t][assignment[t]];
+                        }
+                    }
+                }
                 if(cost<100){++wins; winningSkipped|=((1u<<board.padCount())-1)^mask;
                     for(int i=0;i<board.count;i++) if(assignment[i]>=0){
                         winningTypes|=1u<<i;
@@ -141,6 +155,19 @@ int main(){
         std::cout<<stage<<" "<<id<<" "<<bestHP<<" "<<worstHP<<" "<<low<<" "<<high<<" "<<wins<<" "<<total<<" "<<winningSkipped<<" "<<winningTypes;
         for(int k=0;k<board.count;k++) std::cout<<" "<<best[k]<<" "<<bestAim[k];
         for(int k=0;k<board.padCount();k++) std::cout<<" "<<winsByEmpty[k];
+        if(needle>=0){
+            for(int p=0;p<board.padCount();p++) std::cout<<" "<<int(costs[needle][p]*10+.5f);
+            int favorable=0,unfavorable=0;
+            float hpByPad[MaxFoundations]{};
+            for(int p=0;p<board.padCount();p++){
+                hpByPad[p]=validate(needleChoice[p],needleAim[p],true);
+                if(hpByPad[p]>hpByPad[favorable]) favorable=p;
+                if(hpByPad[p]<hpByPad[unfavorable]) unfavorable=p;
+                std::cout<<" "<<int(hpByPad[p]*10+.5f);
+            }
+            for(int p:{favorable,unfavorable})
+                for(int k=0;k<board.count;k++) std::cout<<" "<<needleChoice[p][k]<<" "<<needleAim[p][k];
+        }
         std::cout<<"\n";
     }
 }

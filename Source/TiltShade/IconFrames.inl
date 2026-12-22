@@ -4,3 +4,4 @@
     {240,40}, // Floodlight
     {280,80}, // Twins
     {360,100}, // Strobe
+    {460,40}, // Needle

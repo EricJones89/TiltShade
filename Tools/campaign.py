@@ -215,7 +215,7 @@ def make_candidate(n,chapter,j,variant,inventory,required):
                 walls=walls,route=list(map(point,route)),pads=[p[0] for p in pads])
 
 def encode(c):
-    data=[c['stage'],c['id'],len(c['inventory']),c['required'],c['heading'],len(c['walls']),len(c['route'])]
+    data=[c['stage'],c['id'],len(c['inventory']),c['required'],c['heading'],0,len(c['walls']),len(c['route'])]
     data.extend(c['inventory'])
     for kind in ('pads','walls','route'):
         for p in c[kind]: data.extend(p)
@@ -307,5 +307,8 @@ def main():
         destination=output/filename
         destination.parent.mkdir(parents=True,exist_ok=True)
         destination.write_text('\n'.join(lines)+'\n')
+    if len(selected)==60:
+        from needle_design import main as needle_pass
+        needle_pass(output)
 
 if __name__=='__main__': main()

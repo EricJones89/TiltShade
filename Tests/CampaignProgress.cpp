@@ -45,6 +45,26 @@ int main(){
         assert(restored.revision==1 && restored.lastLevel==7);
         assert(!CampaignProgress::decode(a.data(),n,restored));
     }
+    // Version 3 used six inventory slots. Remove the new seventh slot
+    // from a current encoded save and re-checksum the old payload.
+    std::array<std::uint8_t,CampaignProgress::PreviousSize> v3{};
+    constexpr std::size_t seventh=4+8+2+2+8+8+1+1+60*6+1+6;
+    std::copy_n(a.begin(),seventh,v3.begin());
+    std::copy(a.begin()+seventh+1,a.end(),v3.begin()+seventh);
+    v3[3]=3;
+    const auto v3Checksum=CampaignProgress::checksum(v3.data(),v3.size()-4);
+    for(int i=0;i<4;i++)v3[v3.size()-4+i]=static_cast<std::uint8_t>(v3Checksum>>(8*i));
+    assert(CampaignProgress::decode(v3.data(),v3.size(),restored));
+    assert(restored.plan.pads[6]==-1 && restored.plan==initial.plan);
+    Maze seven;seven.level=31;
+    assert(seven.board().count==MaxTowerTypes && seven.type(6)==Tower::Needle);
+    assert(seven.installTower(6,0));
+    auto seventhSave=initial;seventhSave.lastLevel=31;seventhSave.plan=BuildPlan::capture(seven);
+    auto current=seventhSave.encode(3);
+    assert(CampaignProgress::decode(current.data(),current.size(),restored));
+    assert(restored.plan.pads[6]==0);
+    Maze sevenRestored;sevenRestored.level=31;
+    assert(restored.plan.restore(sevenRestored,{3,3,true}) && sevenRestored.pad[6]==0);
     auto newer=initial;newer.finish(1,false,false,t+10);newer.recordRun(1,60,10);newer.lastLevel=2;
     auto b=newer.encode(2);
     CampaignProgress backup;

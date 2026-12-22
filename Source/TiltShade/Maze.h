@@ -14,7 +14,8 @@ struct Box {
     float x,y,w,h;
     bool contains(Point p) const { return p.x>=x && p.x<=x+w && p.y>=y && p.y<=y+h; }
 };
-enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe };
+enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe, Needle };
+constexpr int MaxTowerTypes=7, MaxFoundations=6;
 struct Crossing {
     float x,y,dx,dy;
     int wall=-1;
@@ -22,13 +23,14 @@ struct Crossing {
     Point axis() const { return {dx,dy}; }
 };
 struct Level {
-    Tower inventory[6];
+    Tower inventory[MaxTowerTypes];
     Box walls[64];
     const char* name;
     int count=3;
     Point pads[10];
     int sentinelHeading=0;
     int required=2;
+    int needleHeading=0; // 24 level-authored bearings, 15 degrees apart
     int padCount() const { return required+1; }
 };
 constexpr Level Levels[]={
@@ -62,7 +64,7 @@ struct Maze {
         return Levels[level];
     }
     Tower type(int k) const { return board().inventory[k]; }
-    int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, floodAim=0, spin=1, offset=0;
+    int pad[MaxTowerTypes]={-1,-1,-1,-1,-1,-1,-1}, selected=0, floodAim=0, spin=1, offset=0;
     Point ball=Start, velocity{};
     float health=100, time=0;
     int ramp=-1, pipe=-1, crossing=-1;
@@ -204,6 +206,7 @@ struct Maze {
         usedRamp=usedPipe=false; crossing=-1; progress=0; launchHeight=0; landing={}; direction={}; captureOrigin={}; ball=Start; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
+    bool fixedHeading(int k) const {return type(k)==Tower::Sentinel || type(k)==Tower::Needle;}
     bool lit(int k) const {
         return type(k)!=Tower::Strobe || std::fmod(time,5.f)<2;
     }
@@ -211,6 +214,7 @@ struct Maze {
         if(type(k)==Tower::Watchman) return spin*time*Pi/4;
         if(type(k)==Tower::Twins) return (offset+time)*Pi/4;
         if(type(k)==Tower::Sentinel) return board().sentinelHeading*Pi/4;
+        if(type(k)==Tower::Needle) return board().needleHeading*Pi/12;
         if(type(k)==Tower::Floodlight) return floodAim*Pi/4;
         return 0.f;
     }
@@ -227,6 +231,7 @@ struct Maze {
     float iconRotation(int k) const {
         switch(type(k)){
             case Tower::Sentinel: return board().sentinelHeading*45.f;
+            case Tower::Needle: return board().needleHeading*15.f;
             case Tower::Floodlight: return floodAim*45.f;
             case Tower::Twins: return offset*45.f;
             default: return 0;
@@ -235,6 +240,7 @@ struct Maze {
     float width(int k) const {
         switch(type(k)) {
             case Tower::Sentinel: return Pi/4;
+            case Tower::Needle: return 14*Pi/180;
             case Tower::Floodlight: return 2*Pi/3;
             case Tower::Twins: return Pi/6;
             case Tower::Watchman: return 35*Pi/180;
@@ -244,6 +250,7 @@ struct Maze {
     float range(int k) const {
         const float difficulty=1.f+.02f*(level/10);
         switch(type(k)) {
+            case Tower::Needle: return 470*difficulty;
             case Tower::Watchman: return 350*difficulty;
             case Tower::Beacon: return 108*difficulty;
             case Tower::Floodlight: return 160*difficulty;
@@ -280,6 +287,7 @@ struct Maze {
             if(r>0 && (r>range(k) || (width(k)<2*Pi && projection<r*std::cos(width(k)/2))
                 || r>reach(k,d*(1/r)))) continue;
             switch(type(k)) {
+                case Tower::Needle: rate+=55; break;
                 case Tower::Floodlight: rate+=15; break;
                 case Tower::Watchman: rate+=25; break;
                 case Tower::Strobe: rate+=35; break;

@@ -205,11 +205,12 @@ void AShadeHUD::DrawHUD()
         LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
         EquipmentArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Equipment.png"));
+        NeedleArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Needle.png"));
         ChapterArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Chapters.jpg"));
         WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
         WallArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Wall.png"));
         FloorArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Floors.jpg"));
-        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
+        for(UTexture2D* texture:{NeedleArt.Get(),EquipmentArt.Get(),ChapterArt.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
             if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
         }
     }
@@ -345,7 +346,7 @@ void AShadeHUD::DrawHUD()
                 if(!trayHit && Box{0,0,800,400}.contains(tap)){
                     // No sockets: pick up an already-placed upgrade or
                     // place/move a lighthouse. New upgrades originate in the tray.
-                    float nearest=45;
+                    float nearest=TowerDrag::SnapRadius;
                     int pad=-1;
                     for(int i=0;i<Game.board().padCount();i++){
                         const float distance=(worldTap-Game.board().pads[i]).length();
@@ -560,9 +561,10 @@ void AShadeHUD::DrawHUD()
         const int beams=Game.type(k)==Tower::Twins?2:1;
         TArray<FCanvasUVTri> mesh;
         mesh.Reserve(rayCount*3*beams);
-        const C light(1.f,.63f,.20f,.32f);
+        const bool needle=Game.type(k)==Tower::Needle;
+        const C light=needle?C(1.f,.84f,.46f,.42f):C(1.f,.63f,.20f,.32f);
         auto tint=[&](float distance){
-            return C(light.R,light.G,light.B,FMath::Lerp(.36f,.09f,FMath::Clamp(distance/maxRange,0.f,1.f)));
+            return C(light.R,light.G,light.B,FMath::Lerp(needle?.52f:.36f,needle?.14f:.09f,FMath::Clamp(distance/maxRange,0.f,1.f)));
         };
         auto boundedReach=[&](Point dir){
             float limit=preview.reach(k,dir);
@@ -684,8 +686,8 @@ void AShadeHUD::DrawHUD()
     circle(exitMarker,25*mapScale,mint); circle(exitMarker,19*mapScale,mint);
     centered(TEXT("EXIT"),{exitMarker.x-22,exitMarker.y-10,44,20},cream,1.f);
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
-                          TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
-    const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
+                          TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe"),TEXT("Needle")};
+    const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St"),TEXT("N")};
     auto towerIcon=[&](int k,Point p,float size,C tint=C::White,bool inventory=false){
         const Tower type=Game.type(k);
         const float heading=(type==Tower::Beacon || type==Tower::Strobe)?0.f:Game.angle(k)*180.f/Pi;
@@ -693,13 +695,18 @@ void AShadeHUD::DrawHUD()
         if(!Game.lit(k)) artTint=C(tint.R*.52f,tint.G*.52f,tint.B*.52f,tint.A);
         // Inventory keeps the original animated coverage GIF/atlas preview;
         // the level and dragged object use the physical equipment sprite.
-        if(!inventory && equipment(int(type),p,size,heading,artTint)) return;
+        if(!inventory && type==Tower::Needle && NeedleArt){
+            DrawTexture(NeedleArt.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
+                size*s,size*s,0,0,1,1,artTint,BLEND_Translucent,1.f,false,heading,FVector2D(.5,.5));
+            return;
+        }
+        if(!inventory && type!=Tower::Needle && equipment(int(type),p,size,heading,artTint)) return;
         if(LighthouseIcons){
             const int frame=Game.iconFrame(k);
             DrawTexture(LighthouseIcons.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
                 size*s,size*s,(frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,
                 tint,BLEND_Translucent,1.f,false,Game.iconRotation(k),FVector2D(.5,.5));
-        } else if(!equipment(int(type),p,size,heading,artTint)) {
+        } else if(type==Tower::Needle || !equipment(int(type),p,size,heading,artTint)) {
             disc(p,size*.40f,slate);
             circle(p,size*.40f,edge);
             centered(symbols[int(Game.type(k))],{p.x-size*.5f,p.y-size*.5f,size,size},cream,1.2f);
@@ -711,7 +718,7 @@ void AShadeHUD::DrawHUD()
         disc(p,17*mapScale,C(.14,.11,.09));
         circle(p,17*mapScale,Game.lit(k)?gold:edge);
         towerIcon(k,p,49*mapScale);
-        if(build && Game.type(k)==Tower::Sentinel){
+        if(build && Game.fixedHeading(k)){
             // A locked heading is visible at planning time; moving the
             // tower changes the pad but never changes this direction.
             const float heading=Game.angle(k);
@@ -767,8 +774,8 @@ void AShadeHUD::DrawHUD()
             stars==3?TEXT("  ***"):stars==2?TEXT("  **"):stars==1?TEXT("  *"):TEXT("")),cream);
     if(Game.phase!=Phase::Run) button(LandscapeLayout::Menu,TEXT("MENU"),edge);
     if(build){
-        header(LandscapeLayout::LightsHeader,Drag.replacing>=0?TEXT("SWAP LIGHT"):Drag.moving && Drag.source>=0?TEXT("DROP TO RETURN"):
-            FString::Printf(TEXT("PLACE %d/%d"),Game.placedCount(),stage.required),mint);
+        header(LandscapeLayout::LightsHeader,Drag.replacing>=0?TEXT("SWAP LIGHT"):Drag.target>=0?TEXT("SNAPPED"):
+            Drag.moving && Drag.source>=0?TEXT("DROP TO RETURN"):FString::Printf(TEXT("PLACE %d/%d"),Game.placedCount(),stage.required),mint);
         header(LandscapeLayout::SuppliesHeader,TEXT("OPTIONAL GEAR"),cream);
         // One continuous background per rail; the individual controls read
         // as a collection instead of separate decorative frames.
@@ -777,11 +784,11 @@ void AShadeHUD::DrawHUD()
         for(int i=0;i<stage.count;i++){
             const Box b=LandscapeLayout::tower(stage.count,i);
             const bool placed=Game.pad[i]>=0;
-            const bool fixedHeading=Game.type(i)==Tower::Sentinel;
+            const bool fixedHeading=Game.fixedHeading(i);
             card(b,Game.selected==i,!placed);
             const C previewTint=placed?C(.56,.56,.56,1):C::White;
-            if(stage.count==4){
-                // Four lights fit best as wide rows: animated preview at
+            if(b.w>100){
+                // Wide rows keep the animated preview at
                 // left, name and stock/placement state at right.
                 const float sz=std::min(68.f,b.h-14);
                 towerIcon(i,{b.x+38,b.y+b.h*.5f},sz,previewTint,true);
@@ -891,8 +898,16 @@ void AShadeHUD::DrawHUD()
         circle(center,25*mapScale,mark);
     }
     if(Drag.moving){
-        if(Drag.target>=0) circle(BoardMap::toView(stage.pads[Drag.target]),25*mapScale,mint);
-        else {
+        if(Drag.target>=0){
+            const Point snapped=BoardMap::toView(stage.pads[Drag.target]);
+            circle(snapped,25*mapScale,mint);
+            circle(snapped,29*mapScale,mint);
+            const Point finger=BoardMap::toView(Drag.cursor);
+            if((finger-snapped).length()>29*mapScale){
+                const Point dir=(finger-snapped)*(1/(finger-snapped).length());
+                line(snapped+dir*(29*mapScale),finger,mint,1.4f);
+            }
+        } else {
             Point ghost=BoardMap::toView(Drag.cursor);
             disc(ghost,20*mapScale,ink); circle(ghost,21*mapScale,gold);
             towerIcon(Drag.tower,ghost,53*mapScale,C(1,1,1,.85f));

@@ -25,7 +25,8 @@ struct LandscapeLayout {
     static Box tower(int count,int index) {
         const int columns=count<=4?1:2;
         const int rows=(count+columns-1)/columns;
-        const float w=150.f/columns-4.f,h=396.f/rows-4.f;
+        const bool lastWide=columns==2 && count%2 && index==count-1;
+        const float w=lastWide?146.f:150.f/columns-4.f,h=396.f/rows-4.f;
         return {-160+(index%columns)*150.f/columns,
                 2+(index/columns)*396.f/rows,w,h};
     }

@@ -18,7 +18,8 @@ struct CampaignProgress : SupplyProgress {
     static constexpr std::uint64_t ClearMask=(std::uint64_t{1}<<Stages)-1;
     static constexpr std::uint64_t MaxTimestamp=253402300799ULL;
     static constexpr std::uint32_t MaxMilliseconds=24u*60u*60u*1000u;
-    static constexpr std::size_t SavedSize=4+8+2+2+8+8+1+1+Stages*6+1+6+3+8+4;
+    static constexpr std::size_t PreviousSize=4+8+2+2+8+8+1+1+Stages*6+1+6+3+8+4;
+    static constexpr std::size_t SavedSize=PreviousSize+1;
     using Bytes=std::array<std::uint8_t,SavedSize>;
     std::array<StageRecord,Stages> records{};
     std::uint64_t revision=0;
@@ -57,7 +58,7 @@ struct CampaignProgress : SupplyProgress {
         auto put=[&](std::uint64_t value,int count){
             for(int j=0;j<count;j++) bytes[at++]=static_cast<std::uint8_t>(value>>(j*8));
         };
-        put('T',1);put('S',1);put('P',1);put(3,1);
+        put('T',1);put('S',1);put('P',1);put(4,1);
         put(nextRevision,8);put(ramps,2);put(pipes,2);put(refillAt,8);
         put(cleared&ClearMask,8);put(lastLevel,1);put(sensitivity,1);
         for(const auto& r:records){put(r.healthTenths,2);put(r.milliseconds,4);}
@@ -90,7 +91,9 @@ struct CampaignProgress : SupplyProgress {
                     ++candidate.lastLevel;
             }
         } else {
-            if(size!=SavedSize || get(1)!='T' || get(1)!='S' || get(1)!='P' || get(1)!=3) return false;
+            if((size!=SavedSize && size!=PreviousSize) || get(1)!='T' || get(1)!='S' || get(1)!='P') return false;
+            const auto version=get(1);
+            if(!((version==3 && size==PreviousSize) || (version==4 && size==SavedSize))) return false;
             const auto expected=checksum(data,size-4);
             candidate.revision=get(8);
             if(candidate.revision==0 || candidate.revision==std::numeric_limits<std::uint64_t>::max()) return false;
@@ -109,7 +112,7 @@ struct CampaignProgress : SupplyProgress {
                     || (r.healthTenths && !candidate.hasCleared(level))) return false;
             }
             candidate.plan.level=int(get(1))-1;
-            for(int& p:candidate.plan.pads) p=int(get(1))-1;
+            for(int k=0;k<(version==3?6:MaxTowerTypes);k++) candidate.plan.pads[k]=int(get(1))-1;
             const auto spin=get(1);
             if(spin>1) return false;
             candidate.plan.spin=spin?1:-1;

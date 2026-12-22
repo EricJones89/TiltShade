@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ("Maze", "AddonDrag", "SupplyProgress", "LandscapeLayout",
-         "CampaignProgress", "Robustness")
+         "CampaignProgress", "Robustness", "Needle")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

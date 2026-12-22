@@ -121,7 +121,7 @@ int main(){
     m.reset(true);
     m.phase=Phase::Paused; m.step({1,0},.01f);
     assert(m.time==0 && m.ball.x==50);
-    struct Route { Point points[72]; int placement[6], settings[6]; };
+    struct Route { Point points[72]; int placement[MaxTowerTypes], settings[MaxTowerTypes]; };
     static_assert(LevelCount==60);
     static_assert(WorldWidth==1200 && WorldHeight==600);
     Maze twins;

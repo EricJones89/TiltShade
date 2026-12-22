@@ -32,6 +32,8 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> EquipmentArt;
     UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> NeedleArt;
+    UPROPERTY(Transient)
     TObjectPtr<UTexture2D> ChapterArt;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> WhiteArt;
