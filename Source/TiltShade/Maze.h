@@ -56,7 +56,10 @@ struct Maze {
     int ramp=-1, pipe=-1, crossing=-1;
     bool usedRamp=false, usedPipe=false;
     float progress=0;
-    Point direction{};
+    Point direction{}, captureOrigin{};
+    float crossingSeconds=.85f, launchHeight=0;
+    bool pulling() const { return sheltered() && progress<.25f; }
+    float airHeight() const { return airborne()?4*launchHeight*progress*(1-progress):0; }
     bool airborne() const { return crossing>=0 && crossing==ramp; }
     bool sheltered() const { return crossing>=0 && crossing==pipe; }
     int remaining() const {
@@ -152,7 +155,7 @@ struct Maze {
         return limit;
     }
     float damage() const {
-        if(sheltered()) return 0;
+        if(sheltered() && !pulling()) return 0;
         float rate=0;
         for(int k=0;k<board().count;k++) if(pad[k]>=0 && lit(k)) {
             Point d=ball-board().pads[pad[k]];
@@ -175,12 +178,23 @@ struct Maze {
         if(phase!=Phase::Run) return;
         time+=dt;
         if(crossing>=0) {
-            progress=std::min(1.f,progress+dt/(airborne()?.28f:sheltered()?.55f:.85f));
-            ball=board().sites[crossing].center()+direction*(48*progress-24);
+            progress=std::min(1.f,progress+dt/crossingSeconds);
+            const Point center=board().sites[crossing].center();
+            if(sheltered()){
+                const Point mouth=center-direction*24;
+                if(pulling()){
+                    const float t=4*progress;
+                    ball=captureOrigin+(mouth-captureOrigin)*(t*t);
+                } else {
+                    const float t=(progress-.25f)/.75f;
+                    ball=mouth+direction*(48*t*(.4f+.6f*t));
+                }
+            } else if(airborne()) ball=captureOrigin+(center+direction*24-captureOrigin)*progress;
+            else ball=center+direction*(48*progress-24);
             if(progress>=1) {
                 usedRamp|=airborne();
                 usedPipe|=sheltered();
-                velocity=direction*(airborne()?145.f:65.f);
+                velocity=direction*(airborne()?100.f+launchHeight:sheltered()?150.f:65.f);
                 crossing=-1;
             }
         } else {
@@ -210,10 +224,14 @@ struct Maze {
             float along=d.x*axis.x+d.y*axis.y;
             float lateral=d.x*axis.y-d.y*axis.x;
             float speed=velocity.x*axis.x+velocity.y*axis.y;
-            if(std::abs(along)<=24 && std::abs(lateral)<=14 && speed*along<0) {
+            if(std::abs(along)<=(site==pipe?31.f:24.f) && std::abs(lateral)<=14 && speed*along<0) {
                 crossing=site;
                 direction=axis*(along<0?1.f:-1.f);
                 progress=0;
+                captureOrigin=ball;
+                const float momentum=std::clamp((std::abs(speed)-25.f)/170.f,0.f,1.f);
+                launchHeight=airborne()?11.f+34.f*momentum:0;
+                crossingSeconds=airborne()?.23f+.10f*momentum:sheltered()?.45f:.85f;
                 velocity={};
                 return;
             }
