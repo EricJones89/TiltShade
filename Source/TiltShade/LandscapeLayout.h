@@ -13,7 +13,7 @@ struct LandscapeLayout {
     Point board(Point p) const { return {(p.x-ox)/scale,(p.y-oy)/scale}; }
     // Separate the stage navigation from the inventory rails.
     static constexpr Box Previous{0,-48,70,42}, Next{730,-48,70,42};
-    static constexpr Box Chapter{76,-48,208,42}, Stage{290,-48,434,42};
+    static constexpr Box Chapter{76,-48,208,42}, Stage{290,-48,328,42}, Menu{624,-48,100,42};
     static constexpr Box LightsHeader{-160,-48,150,42}, SuppliesHeader{810,-48,150,42};
     static constexpr Box Pause=SuppliesHeader;
     static constexpr Box Ramp{810,4,150,108}, Pipe{810,120,150,108};
@@ -41,9 +41,15 @@ struct BoardMap {
 struct TitleLayout {
     float scale,cx,cy;
     TitleLayout(float w,float h)
-        :scale(std::min(w/900.f,h/540.f)),cx(w*.5f),cy(h*.5f){}
+        :scale(std::min(w/1120.f,h/500.f)),cx(w*.5f),cy(h*.5f){}
     Point screen(Point p) const { return {cx+p.x*scale,cy+p.y*scale}; }
     Point local(Point p) const { return {(p.x-cx)/scale,(p.y-cy)/scale}; }
-    static constexpr Box Play{-166,78,332,68};
+    static constexpr Box Hero{-520,-205,508,410}, Panel{20,-205,500,410};
+    static constexpr Box Play{48,-76,444,76}, Chapters{48,16,444,64}, Sensitivity{48,96,444,64};
+    static constexpr Box Back{350,-205,170,58};
+    static Box chapterCard(int index){
+        return {-520+(index%3)*350.f,-105+(index/3)*151.f,340,139};
+    }
 };
 }
+

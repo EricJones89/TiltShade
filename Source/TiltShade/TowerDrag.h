@@ -17,6 +17,7 @@ struct TowerDrag {
     }
     void update(const Maze& game,Point point) {
         if(tower<0) return;
+        if(!std::isfinite(point.x) || !std::isfinite(point.y)){target=replacing=-1;return;}
         cursor=point;
         moving|=(point-origin).length()>=10;
         if(!moving) return;
@@ -41,12 +42,9 @@ struct TowerDrag {
     void release(Maze& game,bool overTray=false) {
         if(tower>=0 && game.phase==Phase::Build){
             if(moving && overTray && source>=0) game.removeTower(tower);
-            else if(!moving && source>=0) game.place(source);
-            if(moving && target>=0 && target!=game.pad[tower]){
-                if(replacing>=0) game.removeTower(replacing);
-                game.selected=tower;
-                game.place(target);
-            }
+            else if(!moving && source>=0 && game.pad[tower]==source) game.place(source);
+            else if(moving && target>=0 && target!=game.pad[tower])
+                game.installTower(tower,target,replacing>=0 && game.pad[replacing]==target);
         }
         *this=TowerDrag{};
     }

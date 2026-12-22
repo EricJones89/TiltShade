@@ -22,6 +22,8 @@ struct SupplyProgress {
         if(!needsRefill()){ refillAt=0; return; }
         if(now<=0) return;
         if(refillAt<=0){ refillAt=deadline(now); return; }
+        // A substantial clock rollback must not strand supplies indefinitely.
+        if(refillAt>deadline(now) && refillAt-deadline(now)>Interval){refillAt=deadline(now);return;}
         if(now<refillAt) return;
         const auto elapsed=now-refillAt;
         const int grants=static_cast<int>(std::min<std::int64_t>(FreeCap,1+elapsed/Interval));
@@ -48,3 +50,4 @@ struct SupplyProgress {
     }
 };
 }
+

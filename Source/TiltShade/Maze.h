@@ -133,8 +133,9 @@ struct Maze {
         return true;
     }
     bool addonCandidate(Point at,bool jump,Crossing& out) const {
-        if(phase!=Phase::Build || at.x<0 || at.y<0 || at.x>WorldWidth || at.y>WorldHeight) return false;
+        if(phase!=Phase::Build || !std::isfinite(at.x) || !std::isfinite(at.y) || at.x<0 || at.y<0 || at.x>WorldWidth || at.y>WorldHeight) return false;
         const auto accepts=[&](const Crossing& site) {
+            if((site.center()-Start).length()<48 || (site.center()-Goal).length()<48) return false;
             const Crossing& other=jump?pipeSite:rampSite;
             if((jump?pipe:ramp)>=0 && (other.center()-site.center()).length()<72) return false;
             const float minDistance=jump?40.f:33.f;
@@ -173,6 +174,21 @@ struct Maze {
     void removeAddon(bool jump) {
         if(phase==Phase::Build) (jump?ramp:pipe)=-1;
     }
+    // Atomic placement and optional swap. Revalidate at release so a stale
+    // preview cannot evict a tower, bypass quota, or block an add-on lane.
+    bool installTower(int k,int i,bool allowSwap=false) {
+        if(phase!=Phase::Build || k<0 || k>=board().count || !towerPadAvailable(i)) return false;
+        int occupant=-1;
+        for(int j=0;j<board().count;j++) if(pad[j]==i && j!=k) occupant=j;
+        if(occupant>=0){
+            if(!allowSwap || pad[k]>=0) return false;
+        } else if(!canPlace(k)) return false;
+        if(occupant>=0) pad[occupant]=-1;
+        pad[k]=i;
+        selected=k;
+        for(int j=0;j<board().count;j++) if(pad[j]<0){selected=j;break;}
+        return true;
+    }
     void place(int i) {
         if(phase!=Phase::Build || i<0 || i>=board().padCount()) return;
         for(int k=0;k<board().count;k++) if(pad[k]==i) {
@@ -182,12 +198,10 @@ struct Maze {
             if(type(k)==Tower::Watchman) spin=-spin;
             return;
         }
-        if(!canPlace(selected) || !towerPadAvailable(i)) return;
-        pad[selected]=i;
-        for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
+        installTower(selected,i);
     }
     void reset(bool run) {
-        usedRamp=usedPipe=false; crossing=-1; progress=0; ball=Start; velocity={}; health=100; time=0;
+        usedRamp=usedPipe=false; crossing=-1; progress=0; launchHeight=0; landing={}; direction={}; captureOrigin={}; ball=Start; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
     bool lit(int k) const {
@@ -275,8 +289,18 @@ struct Maze {
         return rate*(1.f+.03f*(level/10));
     }
     void step(Point tilt,float dt) {
-        if(phase==Phase::Build) { time+=dt; return; }
+        if(!std::isfinite(dt) || dt<=0) return;
+        if(phase==Phase::Build) { time=std::fmod(time+dt,40.f); return; }
         if(phase!=Phase::Run) return;
+        if(!std::isfinite(tilt.x) || !std::isfinite(tilt.y)) tilt={};
+        tilt=tilt*(1/std::max(1.f,tilt.length()));
+        // Protect callers outside the render loop from oversized integration steps.
+        if(dt>1.f/60){
+            const int slices=static_cast<int>(std::ceil(std::min(dt,.25f)*120));
+            const float small=std::min(dt,.25f)/slices;
+            for(int j=0;j<slices && phase==Phase::Run;j++) step(tilt,small);
+            return;
+        }
         time+=dt;
         if(crossing>=0) {
             progress=std::min(1.f,progress+dt/crossingSeconds);
@@ -302,7 +326,7 @@ struct Maze {
         }
         health=std::max(0.f,health-damage()*dt);
         if(health<=0) phase=Phase::Lost;
-        else if((ball-Goal).length()<26) phase=Phase::Won;
+        else if(crossing<0 && (ball-Goal).length()<26) phase=Phase::Won;
     }
     void roll(Point tilt,float dt) {
         velocity=(velocity+tilt*(1420*dt))*(1-3.8f*dt);
@@ -327,6 +351,8 @@ struct Maze {
             float speed=velocity.x*axis.x+velocity.y*axis.y;
             if(std::abs(along)<=(site==1?31.f:25.f) && std::abs(lateral)<=10 && speed*along<0) {
                 crossing=site;
+                usedRamp|=airborne();
+                usedPipe|=sheltered();
                 direction=axis*(along<0?1.f:-1.f);
                 progress=0;
                 captureOrigin=ball;

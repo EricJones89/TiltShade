@@ -1,0 +1,28 @@
+name: Portable game regression
+
+on:
+  push:
+    paths:
+      - 'Source/TiltShade/**'
+      - 'Tests/**'
+      - 'Tools/test_portable.py'
+      - '.github/workflows/portable-tests.yml'
+  pull_request:
+    paths:
+      - 'Source/TiltShade/**'
+      - 'Tests/**'
+      - 'Tools/test_portable.py'
+      - '.github/workflows/portable-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  game-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run game regression suites
+        run: python3 Tools/test_portable.py

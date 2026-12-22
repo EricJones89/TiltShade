@@ -4,7 +4,8 @@
 #include "GameFramework/HUD.h"
 #include "TowerDrag.h"
 #include "AddonDrag.h"
-#include "SupplyProgress.h"
+#include "CampaignProgress.h"
+#include "RunClock.h"
 #include "ShadeMode.generated.h"
 
 UCLASS()
@@ -38,19 +39,24 @@ private:
     TObjectPtr<UTexture2D> WallArt;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FloorArt;
-    bool ShowingTitle=true;
-    bool TriedStreet=false;
+    bool ShowingTitle=true,ShowingChapters=false;
+    bool TriedStreet=false,LoadedBoardArt=false;
     void DrawTitleScreen();
     Shade::Maze Game;
-    Shade::SupplyProgress Stock;
+    Shade::CampaignProgress Stock;
+    Shade::RunClock Clock;
+    Shade::TiltInput Motion;
     int LastReward=0;
-    int64 LastSupplyRefresh=0;
+    int64 LastSupplyRefresh=0,LastSaveAttempt=0;
+    bool PersonalBest=false;
     bool SaveFailed=false;
     void LoadStock();
     void SaveStock();
     Shade::TowerDrag Drag;
     Shade::AddonDrag GearDrag;
     bool DragTouch=false,GearDragTouch=false;
-    bool Held=false, Calibrated=false;
-    FVector Neutral=FVector::ZeroVector;
+    bool Held=false,TouchWasDown=false,SuppressMouse=false;
+    int LastWidth=0,LastHeight=0;
+    double LastFrameSeconds=0;
 };
+

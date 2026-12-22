@@ -17,6 +17,7 @@ struct AddonDrag {
     }
     void update(const Maze& game,Point at){
         if(!active) return;
+        if(!std::isfinite(at.x) || !std::isfinite(at.y)){valid=false;return;}
         cursor=at;
         moving|=(cursor-origin).length()>=8;
         valid=moving && game.addonCandidate(cursor,jump,candidate);
@@ -36,3 +37,4 @@ struct AddonDrag {
     void cancel(){*this=AddonDrag{};}
 };
 }
+

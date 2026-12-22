@@ -1,6 +1,7 @@
 #include "ShadeMode.h"
 #include "LandscapeLayout.h"
 #include "Misc/DateTime.h"
+#include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -24,6 +25,8 @@ AShadeMode::AShadeMode()
 }
 
 namespace {
+const TCHAR* CampaignChapters[]={TEXT("BREAKWATER"),TEXT("GLASS SOUND"),TEXT("LANTERN KEYS"),
+    TEXT("STORM COAST"),TEXT("MIDNIGHT STRAIT"),TEXT("ECLIPSE")};
 UFont* MenuFont(){ return GEngine?GEngine->GetLargeFont():nullptr; }
 void SharpText(UCanvas* canvas,const FString& text,UFont* font,FLinearColor color,float px,float py,float scale,bool shadow=true)
 {
@@ -38,94 +41,167 @@ void SharpText(UCanvas* canvas,const FString& text,UFont* font,FLinearColor colo
 
 void AShadeHUD::LoadStock()
 {
-    TArray<uint8> bytes;
-    if(UGameplayStatics::LoadDataFromSlot(bytes,TEXT("TiltShadeSupplies"),0)){
-        if((bytes.Num()==6 && bytes[0]==1) || (bytes.Num()==21 && bytes[0]==2)){
-            const int ramps=bytes[1]+256*bytes[2],pipes=bytes[3]+256*bytes[4];
-            if(ramps<=Shade::SupplyProgress::MaxStock && pipes<=Shade::SupplyProgress::MaxStock){
-                Stock.ramps=ramps; Stock.pipes=pipes;
-                if(bytes[0]==2){
-                    uint64 timer=0,cleared=0;
-                    for(int i=0;i<8;i++){
-                        timer|=uint64(bytes[5+i])<<(8*i);
-                        cleared|=uint64(bytes[13+i])<<(8*i);
-                    }
-                    if(timer<=253402300799ULL) Stock.refillAt=int64(timer);
-                    Stock.cleared=cleared&((uint64(1)<<60)-1);
-                }
-            }
-        }
+    using Shade::CampaignProgress;
+    // Alternating checksummed slots retain the previous valid profile if
+    // the app closes mid-write. The original version 1/2 save is untouched.
+    auto load=[&](const TCHAR* slot,CampaignProgress& candidate){
+        TArray<uint8> bytes;
+        return UGameplayStatics::LoadDataFromSlot(bytes,slot,0)
+            && CampaignProgress::decode(bytes.GetData(),static_cast<std::size_t>(bytes.Num()),candidate);
+    };
+    CampaignProgress first,second;
+    const bool hasFirst=load(TEXT("TiltShadeProfileA"),first) && first.revision>0;
+    const bool hasSecond=load(TEXT("TiltShadeProfileB"),second) && second.revision>0;
+    if(hasFirst || hasSecond) Stock=hasSecond && (!hasFirst || second.revision>first.revision)?second:first;
+    else {
+        CampaignProgress legacy;
+        if(load(TEXT("TiltShadeSupplies"),legacy)) Stock=legacy;
     }
+    Game.level=Stock.lastLevel;
+    Stock.plan.restore(Game,{Stock.ramps,Stock.pipes,true});
 }
 
 void AShadeHUD::SaveStock()
 {
-    TArray<uint8> bytes={2,uint8(Stock.ramps),uint8(Stock.ramps>>8),
-        uint8(Stock.pipes),uint8(Stock.pipes>>8)};
-    for(int i=0;i<8;i++) bytes.Add(uint8(uint64(Stock.refillAt)>>(8*i)));
-    for(int i=0;i<8;i++) bytes.Add(uint8(Stock.cleared>>(8*i)));
-    SaveFailed=!UGameplayStatics::SaveDataToSlot(bytes,TEXT("TiltShadeSupplies"),0);
+    LastSaveAttempt=FDateTime::UtcNow().ToUnixTimestamp();
+    const auto revision=Stock.revision+1;
+    const auto encoded=Stock.encode(revision);
+    TArray<uint8> bytes;
+    for(uint8 value:encoded) bytes.Add(value);
+    const TCHAR* slot=(revision&1)?TEXT("TiltShadeProfileA"):TEXT("TiltShadeProfileB");
+    SaveFailed=!UGameplayStatics::SaveDataToSlot(bytes,slot,0);
+    if(!SaveFailed) Stock.revision=revision;
 }
 
 void AShadeHUD::DrawTitleScreen()
 {
     using namespace Shade;
     const float w=Canvas->SizeX,h=Canvas->SizeY;
-    const TitleLayout title(w,h);
-    const float unit=title.scale,cx=title.cx,cy=title.cy;
+    const TitleLayout layout(w,h);
+    const float unit=layout.scale,cx=layout.cx,cy=layout.cy;
     if(unit<=0) return;
     const FLinearColor night(.006f,.012f,.022f), cream(.96f,.94f,.88f),
-        muted(.68f,.72f,.74f),amber(1,.64f,.24f),mint(.22f,.95f,.70f);
+        muted(.63f,.72f,.76f),amber(1,.67f,.30f),mint(.22f,.95f,.70f),
+        panel(.023f,.04f,.054f,.93f), edges(.19f,.31f,.34f);
     DrawRect(night,0,0,w,h);
-    if(TitleStreet){
+    if(TitleStreet && TitleStreet->GetSizeX()>0 && TitleStreet->GetSizeY()>0){
         const float cover=FMath::Max(w/TitleStreet->GetSizeX(),h/TitleStreet->GetSizeY());
         const float tw=TitleStreet->GetSizeX()*cover,th=TitleStreet->GetSizeY()*cover;
         DrawTexture(TitleStreet.Get(),cx-tw*.5f,cy-th*.5f,tw,th,0,0,1,1);
     }
-    // Cinematic backdrop, one restrained focal panel and a single action.
-    DrawRect(FLinearColor(.004f,.008f,.014f,.62f),0,0,w,h);
+    // Let the city remain visible outside the content rather than cover
+    // the whole display with an opaque menu.
+    DrawRect(FLinearColor(.004f,.008f,.014f,.26f),0,0,w,h);
     auto fill=[&](Box b,FLinearColor color){
         const float left=FMath::RoundToFloat(cx+b.x*unit),top=FMath::RoundToFloat(cy+b.y*unit);
         const float right=FMath::RoundToFloat(cx+(b.x+b.w)*unit),bottom=FMath::RoundToFloat(cy+(b.y+b.h)*unit);
         if(right>left && bottom>top) DrawRect(color,left,top,right-left,bottom-top);
     };
-    fill({-340,-202,680,394},FLinearColor(.012f,.020f,.030f,.76f));
-    fill({-340,-202,680,1},FLinearColor(.35f,.40f,.44f,.6f));
-    fill({-340,191,680,1},FLinearColor(.35f,.40f,.44f,.6f));
-    auto centered=[&](const FString& text,float localY,float span,float height,FLinearColor color){
+    auto label=[&](const FString& value,Box b,FLinearColor color,bool centered=false){
         float widthPx=0,heightPx=0;
         UFont* font=MenuFont();
-        GetTextSize(text,widthPx,heightPx,font,1.f);
+        GetTextSize(value,widthPx,heightPx,font,1.f);
         if(widthPx<=0 || heightPx<=0) return;
-        const float zoom=unit*FMath::Min(span/widthPx,height/heightPx);
-        SharpText(Canvas,text,font,color,cx-widthPx*zoom*.5f,cy+localY*unit-heightPx*zoom*.5f,zoom,color.R>.15f);
+        const float zoom=unit*FMath::Min(b.w/widthPx,b.h/heightPx);
+        SharpText(Canvas,value,font,color,cx+b.x*unit+(centered?(b.w*unit-widthPx*zoom)*.5f:0),
+            cy+(b.y+b.h*.5f)*unit-heightPx*zoom*.5f,zoom,color.R>.15f);
     };
-    centered(TEXT("NEW YORK  /  1976"),-157,360,24,amber);
-    centered(TEXT("TILTSHADE"),-78,600,96,cream);
-    fill({-70,-16,140,3},amber);
-    centered(TEXT("Choose your lights. Find a way through."),24,580,27,muted);
-    const Box play=TitleLayout::Play;
-    fill({play.x+3,play.y+4,play.w,play.h},night);
-    fill(play,mint);
-    fill({play.x+1,play.y+1,play.w-2,2},FLinearColor(.72f,1.f,.87f,.75f));
-    centered(TEXT("PLAY CAMPAIGN"),play.y+play.h*.5f,play.w-26,34,night);
+    auto card=[&](Box b,FLinearColor color,FLinearColor border){
+        fill({b.x+4,b.y+5,b.w,b.h},FLinearColor(0,0,0,.46f));
+        fill(b,color);
+        fill({b.x,b.y,b.w,2},border);
+        fill({b.x,b.y+b.h-1,b.w,1},border);
+        fill({b.x,b.y,1,b.h},border);
+        fill({b.x+b.w-1,b.y,1,b.h},border);
+    };
+    auto progressBar=[&](Box b,float fraction,FLinearColor color){
+        fill(b,FLinearColor(.12f,.19f,.23f));
+        fill({b.x,b.y,b.w*std::clamp(fraction,0.f,1.f),b.h},color);
+    };
     int clearedCount=0;
     for(int levelIndex=0;levelIndex<LevelCount;levelIndex++) if(Stock.hasCleared(levelIndex)) ++clearedCount;
-    centered(FString::Printf(TEXT("6 CHAPTERS  /  %d OF %d MAZES CLEARED"),clearedCount,LevelCount),
-        170,550,20,muted);
+    const int chapter=Game.level/10;
+    if(ShowingChapters){
+        label(TEXT("SELECT A CHAPTER"),{-520,-206,805,52},cream);
+        label(TEXT("Explore any district  /  10 designed mazes per chapter"),{-520,-148,805,26},muted);
+        card(TitleLayout::Back,panel,edges);
+        label(TEXT("BACK"),{TitleLayout::Back.x+12,TitleLayout::Back.y+10,146,38},cream,true);
+        const FLinearColor chapterColors[]={FLinearColor(.85,.63,.34),FLinearColor(.34,.76,.85),
+            FLinearColor(.92,.60,.32),FLinearColor(.56,.72,.78),FLinearColor(.56,.56,.89),FLinearColor(.88,.45,.59)};
+        for(int c=0;c<6;c++){
+            const Box b=TitleLayout::chapterCard(c);
+            const FLinearColor accent=chapterColors[c];
+            int count=0,stars=0;
+            for(int j=c*10;j<c*10+10;j++) if(Stock.hasCleared(j)){
+                ++count;stars+=std::max(1,Stock.records[j].stars());
+            }
+            card(b,panel,c==chapter?mint:edges);
+            fill({b.x,b.y,5,b.h},accent);
+            label(FString::Printf(TEXT("%02d  /  %02d-%02d"),c+1,c*10+1,c*10+10),
+                {b.x+16,b.y+9,b.w-32,22},accent);
+            label(CampaignChapters[c],{b.x+16,b.y+41,b.w-32,32},cream);
+            label(FString::Printf(TEXT("%d / 10 CLEARED     %d / 30 STARS"),count,stars),
+                {b.x+16,b.y+83,b.w-32,20},muted);
+            progressBar({b.x+16,b.y+117,b.w-32,7},count/10.f,accent);
+        }
+        return;
+    }
+    // Hero and objective on the left; playable actions on the right.
+    const Box hero=TitleLayout::Hero;
+    card(hero,FLinearColor(.008f,.016f,.026f,.55f),FLinearColor(.26f,.33f,.35f,.6f));
+    fill({hero.x,hero.y,6,hero.h},amber);
+    label(TEXT("NEW YORK   /   1976"),{-490,-177,444,28},amber);
+    label(TEXT("TILTSHADE"),{-490,-125,463,83},cream);
+    fill({-490,-31,96,3},amber);
+    label(TEXT("A GAME OF LIGHT & MOTION"),{-490,-10,450,31},cream);
+    label(TEXT("Choose your lights. Find a way through."),{-490,34,444,28},muted);
+    label(TEXT("CAMPAIGN PROGRESS"),{-490,104,440,24},muted);
+    label(FString::Printf(TEXT("%02d / 60  MAZES"),clearedCount),{-490,136,238,34},cream);
+    label(FString::Printf(TEXT("%d / 180  STARS"),Stock.totalStars()),{-240,136,180,34},amber);
+    progressBar({-490,185,450,7},clearedCount/60.f,mint);
+    card(TitleLayout::Panel,panel,edges);
+    label(TEXT("YOUR CAMPAIGN"),{48,-178,444,24},muted);
+    label(CampaignChapters[chapter],{48,-146,444,37},cream);
+    label(FString::Printf(TEXT("STAGE %02d   /   %s"),Game.level+1,UTF8_TO_TCHAR(Game.board().name)),
+        {48,-106,444,22},amber);
+    const Box play=TitleLayout::Play;
+    card(play,mint,FLinearColor(.68f,1.f,.87f));
+    label(Stock.lastLevel || Stock.cleared?TEXT("CONTINUE"):TEXT("PLAY CAMPAIGN"),
+        {play.x+20,play.y+21,play.w-40,34},night,true);
+    const Box browse=TitleLayout::Chapters;
+    card(browse,FLinearColor(.07f,.12f,.15f),edges);
+    label(TEXT("CHOOSE CHAPTER"),{browse.x+14,browse.y+18,browse.w-28,28},cream,true);
+    const Box setting=TitleLayout::Sensitivity;
+    card(setting,FLinearColor(.045f,.09f,.12f),edges);
+    label(TEXT("TILT SENSITIVITY"),{setting.x+16,setting.y+18,setting.w*.40f,20},muted);
+    label(Stock.sensitivity==0?TEXT("GENTLE"):Stock.sensitivity==2?TEXT("RESPONSIVE"):TEXT("NORMAL"),
+        {setting.x+setting.w*.44f,setting.y+15,setting.w*.52f,32},mint,true);
+    label(SaveFailed?TEXT("SAVE RETRY PENDING"):TEXT("TAP TO CYCLE  /  LANDSCAPE PLAY"),
+        {48,177,444,16},muted);
 }
 
 void AShadeHUD::DrawHUD()
 {
     Super::DrawHUD();
     using namespace Shade;
-    if(!Canvas || !PlayerOwner) return;
+    if(!Canvas || !PlayerOwner || !GetWorld()) return;
     auto& pc=*PlayerOwner;
+#if PLATFORM_IOS || PLATFORM_ANDROID
+    pc.bShowMouseCursor=false;
+#else
     pc.bShowMouseCursor=true;
+#endif
     if(!TriedStreet){
         TriedStreet=true;
         LoadStock();
-        TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Title.png"));
+        TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/TitleNight.jpg"));
+        if(!TitleStreet) TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Title.png"));
+        if(TitleStreet){TitleStreet->Filter=TF_Bilinear;TitleStreet->UpdateResource();}
+    }
+    // Keep boot responsive on mobile: do not decode all gameplay art
+    // until the player actually enters a maze.
+    if(!ShowingTitle && !LoadedBoardArt){
+        LoadedBoardArt=true;
         LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
         EquipmentArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Equipment.png"));
@@ -133,7 +209,7 @@ void AShadeHUD::DrawHUD()
         WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
         WallArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Wall.png"));
         FloorArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Floors.jpg"));
-        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
+        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
             if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
         }
     }
@@ -148,20 +224,69 @@ void AShadeHUD::DrawHUD()
         LastSupplyRefresh=now;
         if(Stock.ramps!=oldRamps || Stock.pipes!=oldPipes || Stock.refillAt!=oldRefillAt) SaveStock();
     }
-    float pointerX=0,pointerY=0;
-    bool down=false;
-    pc.GetInputTouchState(ETouchIndex::Touch1,pointerX,pointerY,down);
-    const bool touch=down;
-    const bool mouseValid=!touch && pc.GetMousePosition(pointerX,pointerY);
-    if(mouseValid) down=pc.IsInputKeyDown(EKeys::LeftMouseButton);
+    if(SaveFailed && (now<LastSaveAttempt || now-LastSaveAttempt>=5)) SaveStock();
+    float pointerX=0,pointerY=0,mouseX=0,mouseY=0;
+    bool touch=false;
+    pc.GetInputTouchState(ETouchIndex::Touch1,pointerX,pointerY,touch);
+    const bool hasMouse=pc.GetMousePosition(mouseX,mouseY);
+    const bool mouseDown=hasMouse && pc.IsInputKeyDown(EKeys::LeftMouseButton);
+    if(TouchWasDown && !touch) SuppressMouse=true;
+    if(!touch && !mouseDown) SuppressMouse=false;
+    const bool mouseValid=!touch && hasMouse && !SuppressMouse;
+    if(mouseValid){pointerX=mouseX;pointerY=mouseY;}
+    const bool down=touch || (mouseValid && mouseDown);
+    TouchWasDown=touch;
+    const double frameSeconds=FPlatformTime::Seconds();
+    const bool interrupted=LastFrameSeconds>0 && frameSeconds-LastFrameSeconds>RunClock::Hitch;
+    LastFrameSeconds=frameSeconds;
+    const bool resized=LastWidth>0 && (Canvas->SizeX!=LastWidth || Canvas->SizeY!=LastHeight);
+    LastWidth=Canvas->SizeX; LastHeight=Canvas->SizeY;
+    if(interrupted || resized){
+        Drag=TowerDrag{};GearDrag.cancel();Held=down;Clock.reset();Motion.reset();
+        if(Game.phase==Phase::Run) Game.phase=Phase::Paused;
+    }
+    if(Canvas->SizeY>Canvas->SizeX){
+        if(Game.phase==Phase::Run) Game.phase=Phase::Paused;
+        Drag=TowerDrag{};GearDrag.cancel();Held=down;Clock.reset();Motion.reset();
+        DrawRect(FLinearColor(.006f,.012f,.022f),0,0,Canvas->SizeX,Canvas->SizeY);
+        const FString prompt=TEXT("ROTATE TO LANDSCAPE");
+        float tw=0,th=0;
+        GetTextSize(prompt,tw,th,MenuFont(),1.f);
+        if(tw>0 && th>0){
+            const float zoom=Canvas->SizeX*.85f/tw;
+            SharpText(Canvas,prompt,MenuFont(),FLinearColor(.22f,.95f,.70f),
+                (Canvas->SizeX-tw*zoom)*.5f,(Canvas->SizeY-th*zoom)*.5f,zoom);
+        }
+        return;
+    }
     if(ShowingTitle){
         DrawTitleScreen();
         const TitleLayout title(Canvas->SizeX,Canvas->SizeY);
         const Point pointer=title.local({pointerX,pointerY});
-        if((down && !Held && TitleLayout::Play.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
-            Game=Maze{};
+        if(ShowingChapters){
+            if((down && !Held && TitleLayout::Back.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Escape)){
+                ShowingChapters=false;
+            } else if(down && !Held){
+                for(int c=0;c<6;c++) if(TitleLayout::chapterCard(c).contains(pointer)){
+                    int next=c*10;
+                    while(next<c*10+9 && Stock.hasCleared(next)) ++next;
+                    if(Stock.hasCleared(next)) next=c*10;
+                    if(next!=Game.level){Game=Maze{};Game.level=next;}
+                    Game.reset(false);Stock.lastLevel=Game.level;Stock.plan=BuildPlan::capture(Game);
+                    ShowingChapters=false;ShowingTitle=false;
+                    Clock.reset();Motion.reset();SaveStock();
+                    break;
+                }
+            }
+        } else if(down && !Held && TitleLayout::Sensitivity.contains(pointer)){
+            Stock.sensitivity=(Stock.sensitivity+1)%3;
+            Motion.reset();SaveStock();
+        } else if(down && !Held && TitleLayout::Chapters.contains(pointer)) {
+            ShowingChapters=true;
+        } else if((down && !Held && TitleLayout::Play.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
+            Game.reset(false);
             ShowingTitle=false;
-            TitleStreet=nullptr;
+            Clock.reset();Motion.reset();
         }
         // Consume this press until release so it cannot place a tower.
         Held=down;
@@ -176,11 +301,31 @@ void AShadeHUD::DrawHUD()
         Game.level=index;
         Game.reset(false);
         Drag=TowerDrag{}; GearDrag.cancel();
-        Calibrated=false;
+        Motion.reset();Clock.reset();Stock.lastLevel=index;Stock.plan=BuildPlan::capture(Game);SaveStock();
     };
-
-    if(down && !Held) {
-        if(Game.phase==Phase::Build) {
+    auto startRun=[&](){
+        Stock.lastLevel=Game.level;Stock.plan=BuildPlan::capture(Game);SaveStock();
+        Game.reset(true);Motion.reset();Clock.reset();
+    };
+    auto showMenu=[&](){
+        Game.reset(false);Drag=TowerDrag{};GearDrag.cancel();
+        ShowingTitle=true;ShowingChapters=false;Stock.lastLevel=Game.level;Stock.plan=BuildPlan::capture(Game);
+        Motion.reset();Clock.reset();SaveStock();
+    };
+    const Phase beforeInput=Game.phase;
+    if(pc.WasInputKeyJustPressed(EKeys::Escape)){
+        if(Game.phase==Phase::Run) Game.phase=Phase::Paused;
+        else if(Game.phase==Phase::Paused){Game.phase=Phase::Run;Motion.reset();}
+        else showMenu();
+    }
+    if(!ShowingTitle && pc.WasInputKeyJustPressed(EKeys::Enter)){
+        if(Game.phase==Phase::Build && Game.ready()) startRun();
+        else if(Game.phase==Phase::Won) changeLevel(1);
+        else if(Game.phase==Phase::Lost) startRun();
+    }
+    if(!ShowingTitle && down && !Held) {
+        if(Game.phase!=Phase::Run && LandscapeLayout::Menu.contains(tap)) showMenu();
+        else if(Game.phase==Phase::Build) {
             if(LandscapeLayout::Previous.contains(tap)) changeLevel(-1);
             else if(LandscapeLayout::Next.contains(tap)) changeLevel(1);
             else if(LandscapeLayout::Chapter.contains(tap)) changeLevel(10-Game.level%10);
@@ -190,7 +335,7 @@ void AShadeHUD::DrawHUD()
                 if(GearDrag.begin(Game,false,true,worldTap,available)) GearDragTouch=touch;
             }
             else if(LandscapeLayout::Play.contains(tap) && Game.ready()) {
-                Game.reset(true); Calibrated=false;
+                startRun();
             } else {
                 bool trayHit=false;
                 for(int k=0;k<Game.board().count;k++)
@@ -220,17 +365,19 @@ void AShadeHUD::DrawHUD()
             }
         } else if(LandscapeLayout::Pause.contains(tap)){
             if(Game.phase==Phase::Run) Game.phase=Phase::Paused;
-            else if(Game.phase==Phase::Paused) Game.phase=Phase::Run;
+            else if(Game.phase==Phase::Paused) {Game.phase=Phase::Run;Motion.reset();}
         } else if(LandscapeLayout::Rebuild.contains(tap)){
             Game.reset(false);
         } else if(LandscapeLayout::Retry.contains(tap)){
-            Game.reset(true); Calibrated=false;
+            startRun();
         } else if(LandscapeLayout::Action.contains(tap)){
             if(Game.phase==Phase::Won) changeLevel(1);
-            else if(Game.phase==Phase::Paused) { Game.phase=Phase::Run; Calibrated=false; }
-            else if(Game.phase==Phase::Run) Calibrated=false;
+            else if(Game.phase==Phase::Paused) { Game.phase=Phase::Run; Motion.reset(); }
+            else if(Game.phase==Phase::Run) Motion.reset();
         }
     }
+    if(ShowingTitle){Held=down;DrawTitleScreen();return;}
+    if(beforeInput!=Game.phase) Clock.reset();
     if(GearDrag.active){
         auto finishGear=[&](){
             const Point drop=BoardMap::toView(GearDrag.cursor);
@@ -258,26 +405,35 @@ void AShadeHUD::DrawHUD()
         }
     }
     Held=down;
+    if(Game.phase==Phase::Build){
+        const auto plan=BuildPlan::capture(Game);
+        if(!(plan==Stock.plan) || Stock.lastLevel!=Game.level){
+            Stock.plan=plan;Stock.lastLevel=Game.level;SaveStock();
+        }
+    }
     const auto& stage=Game.board();
     FVector tilt,rotation,gravity,acceleration;
     pc.GetInputMotionState(tilt,rotation,gravity,acceleration);
-    if(!Calibrated && !gravity.IsNearlyZero()) { Neutral=gravity; Calibrated=true; }
+    const float elapsed=GetWorld()->GetDeltaSeconds();
     Point input{};
-    if(Calibrated && !gravity.IsNearlyZero())
-        input={float((gravity.X-Neutral.X)*4),float((Neutral.Y-gravity.Y)*4)};
-    auto key=[&](FKey k){return pc.IsInputKeyDown(k)?1.f:0.f;};
-    input.x+=key(EKeys::Right)-key(EKeys::Left);
-    input.y+=key(EKeys::Down)-key(EKeys::Up);
-    input=input*(1/std::max(1.f,input.length()));
-    float dt=FMath::Min(.1f,GetWorld()->GetDeltaSeconds());
-    int count=FMath::Max(1,FMath::CeilToInt(dt*120));
+    if(Game.phase==Phase::Run){
+        if(pc.WasInputKeyJustPressed(EKeys::C)) Motion.reset();
+        input=Motion.sample({float(gravity.X),float(gravity.Y)},!gravity.IsNearlyZero(),elapsed,Stock.sensitivity);
+        auto key=[&](FKey first,FKey second){return pc.IsInputKeyDown(first) || pc.IsInputKeyDown(second)?1.f:0.f;};
+        const Point keyboard{key(EKeys::Right,EKeys::D)-key(EKeys::Left,EKeys::A),
+            key(EKeys::Down,EKeys::S)-key(EKeys::Up,EKeys::W)};
+        if(keyboard.length()>0) input=TiltInput::unit(keyboard);
+    }
     const bool wasRunning=Game.phase==Phase::Run;
-    for(int i=0;i<count;i++) Game.step(input,dt/count);
+    Clock.advance(Game,input,elapsed);
     if(wasRunning && Game.phase==Phase::Won){
         LastReward=Stock.hasCleared(Game.level)?0:((Game.level+1)%10==0?3:1);
         Stock.finish(Game.level,Game.usedRamp,Game.usedPipe,now);
+        PersonalBest=Stock.recordRun(Game.level,Game.health,Game.time);
+        Stock.lastLevel=std::min(LevelCount-1,Game.level+1);
         if(!Stock.ramps) Game.ramp=-1;
         if(!Stock.pipes) Game.pipe=-1;
+        Stock.plan=BuildPlan{};
         SaveStock();
     }
 
@@ -298,8 +454,6 @@ void AShadeHUD::DrawHUD()
             line(p+Point{std::cos(a),std::sin(a)}*r,p+Point{std::cos(b),std::sin(b)}*r,c,2);
         }
     };
-    const TCHAR* chapters[]={TEXT("BREAKWATER"),TEXT("GLASS SOUND"),TEXT("LANTERN KEYS"),
-        TEXT("STORM COAST"),TEXT("MIDNIGHT STRAIT"),TEXT("ECLIPSE")};
     const C road[]={C(.048,.055,.056),C(.032,.067,.079),C(.08,.055,.04),
         C(.052,.063,.074),C(.024,.031,.06),C(.062,.031,.055)};
     const C trim[]={C(.55,.42,.26),C(.32,.62,.68),C(.80,.46,.19),
@@ -606,9 +760,12 @@ void AShadeHUD::DrawHUD()
         button(LandscapeLayout::Previous,TEXT("<"),edge);
         button(LandscapeLayout::Next,TEXT(">"),edge);
     }
-    header(LandscapeLayout::Chapter,FString(chapters[chapter]),gold);
-    header(LandscapeLayout::Stage,FString::Printf(TEXT("%02d / 60   %s%s"),Game.level+1,
-        UTF8_TO_TCHAR(stage.name),Stock.hasCleared(Game.level)?TEXT("  *"):TEXT("")),cream);
+    header(LandscapeLayout::Chapter,FString(CampaignChapters[chapter]),gold);
+    const int stars=Stock.hasCleared(Game.level)?std::max(1,Stock.records[Game.level].stars()):0;
+    header(Game.phase==Phase::Run?Box{290,-48,434,42}:LandscapeLayout::Stage,
+        FString::Printf(TEXT("%02d / 60   %s%s"),Game.level+1,UTF8_TO_TCHAR(stage.name),
+            stars==3?TEXT("  ***"):stars==2?TEXT("  **"):stars==1?TEXT("  *"):TEXT("")),cream);
+    if(Game.phase!=Phase::Run) button(LandscapeLayout::Menu,TEXT("MENU"),edge);
     if(build){
         header(LandscapeLayout::LightsHeader,Drag.replacing>=0?TEXT("SWAP LIGHT"):Drag.moving && Drag.source>=0?TEXT("DROP TO RETURN"):
             FString::Printf(TEXT("PLACE %d/%d"),Game.placedCount(),stage.required),mint);
@@ -682,12 +839,17 @@ void AShadeHUD::DrawHUD()
         box({810,0,150,400},panel);
         card({-160,4,150,112},false);
         centered(TEXT("HEALTH"),{-160,8,150,27},cream,1.2f);
-        centered(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),{-160,35,150,45},Game.health<35?hot:mint,2.0f);
+        centered(FString::Printf(TEXT("%d HP"),Game.health>0?std::max(1,int(Game.health)):0),{-160,35,150,45},Game.health<35?hot:mint,2.0f);
         box({-148,92,126,10},slate);
         box({-148,92,126*Game.health*.01f,10},Game.health<35?hot:mint);
         card({-160,124,150,75},false);
         centered(TEXT("TIME"),{-160,127,150,24},cream,1.15f);
         centered(FString::Printf(TEXT("%.1fs"),Game.time),{-160,153,150,38},mint,1.6f);
+        if(Stock.records[Game.level].milliseconds){
+            card({-160,207,150,75},false);
+            centered(TEXT("BEST TIME"),{-160,210,150,24},muted,1.1f);
+            centered(FString::Printf(TEXT("%.1fs"),Stock.records[Game.level].milliseconds/1000.f),{-160,234,150,37},gold,1.5f);
+        }
         button(LandscapeLayout::Rebuild,TEXT("REBUILD"),edge);
         button(LandscapeLayout::Retry,TEXT("RETRY"),edge);
         if(!won && !lost) button(LandscapeLayout::Pause,paused?TEXT("RESUME"):TEXT("PAUSE"),gold);
@@ -699,8 +861,8 @@ void AShadeHUD::DrawHUD()
             centered(result,{190,125,420,50},cream,2.f);
             centered(FString::Printf(TEXT("%.1f seconds"),Game.time),{190,175,420,36},mint,1.5f);
             if(won){
-                centered(SaveFailed?TEXT("Inventory save failed"):LastReward==3?TEXT("CHAPTER BONUS"):
-                    LastReward?TEXT("FIRST CLEAR BONUS"):TEXT("REPLAY COMPLETE"),{190,210,420,28},gold,1.3f);
+                centered(SaveFailed?TEXT("SAVE RETRY PENDING"):LastReward==3?TEXT("CHAPTER BONUS"):LastReward?TEXT("FIRST CLEAR BONUS"):
+                    PersonalBest?TEXT("PERSONAL BEST"):TEXT("REPLAY COMPLETE"),{190,210,420,28},gold,1.3f);
                 centered(FString::Printf(TEXT("Ramps %d  /  Pipes %d"),Stock.ramps,Stock.pipes),
                     {190,240,420,30},cream,1.3f);
             }
