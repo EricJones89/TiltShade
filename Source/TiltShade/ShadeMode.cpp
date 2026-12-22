@@ -3,6 +3,10 @@
 #include "Misc/DateTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "CanvasItem.h"
+#include "TextureResource.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
 #include "Misc/Paths.h"
@@ -19,7 +23,19 @@ AShadeMode::AShadeMode()
     HUDClass=AShadeHUD::StaticClass();
 }
 
-namespace { constexpr Shade::Box PlayButton{-125,91,250,76}; }
+namespace {
+constexpr Shade::Box PlayButton{-125,91,250,76};
+UFont* MenuFont(){ return GEngine?GEngine->GetLargeFont():nullptr; }
+void SharpText(UCanvas* canvas,const FString& text,UFont* font,FLinearColor color,float px,float py,float scale,bool shadow=true)
+{
+    if(!canvas || !font || scale<=0) return;
+    // Measure and draw with the same larger engine font. Snap baselines to
+    // physical pixels instead of interpolating tiny glyphs between pixels.
+    canvas->K2_DrawText(font,text,FVector2D(FMath::RoundToFloat(px),FMath::RoundToFloat(py)),
+        FVector2D(scale,scale),color,0.f,shadow?FLinearColor(0,0,0,.75f):FLinearColor::Transparent,
+        FVector2D(1,1),false,false,false,FLinearColor::Transparent);
+}
+}
 
 void AShadeHUD::LoadStock()
 {
@@ -68,22 +84,24 @@ void AShadeHUD::DrawTitleScreen()
     }
     auto centered=[&](const FString& text,float y,float span,float height,FLinearColor color){
         float widthPx=0,heightPx=0;
-        GetTextSize(text,widthPx,heightPx,nullptr,1.f);
+        UFont* font=MenuFont();
+        GetTextSize(text,widthPx,heightPx,font,1.f);
         if(widthPx<=0 || heightPx<=0) return;
         const float scale=unit*FMath::Min(span/widthPx,height/heightPx);
-        DrawText(text,color,cx-widthPx*scale*.5f,cy+y*unit-heightPx*scale*.5f,nullptr,scale);
+        SharpText(Canvas,text,font,color,cx-widthPx*scale*.5f,cy+y*unit-heightPx*scale*.5f,scale,color.R>.15f);
     };
-    centered(TEXT("E A S T   1 4 T H   S T     /     N Y C     1 9 7 6"),-136,390,21,cream);
+    centered(TEXT("NYC 1976   /   A MARBLE STEALTH PUZZLE"),-143,480,23,cream);
     for(int stripe=0;stripe<3;stripe++){
         const FLinearColor paint[]={amber,FLinearColor(.93f,.19f,.03f),FLinearColor(.52f,.05f,.02f)};
         DrawRect(paint[stripe],cx-292*unit,cy+(1+6*stripe)*unit,584*unit,5*unit);
     }
-    centered(TEXT("TILTSHADE"),-61,590,112,night);
-    centered(TEXT("TILTSHADE"),-67,590,112,cream);
+    centered(TEXT("TILTSHADE"),-67,650,112,cream);
     centered(TEXT("Place the lights. Escape through the shadows."),49,490,25,FLinearColor::White);
     DrawRect(night,cx-125*unit,cy+97*unit,250*unit,76*unit);
-    DrawRect(amber,cx+PlayButton.x*unit,cy+PlayButton.y*unit,PlayButton.w*unit,PlayButton.h*unit);
-    centered(TEXT("Play"),129,150,43,night);
+    DrawRect(cream,cx+PlayButton.x*unit,cy+PlayButton.y*unit,PlayButton.w*unit,PlayButton.h*unit);
+    DrawRect(amber,cx+(PlayButton.x+2)*unit,cy+(PlayButton.y+2)*unit,(PlayButton.w-4)*unit,(PlayButton.h-4)*unit);
+    DrawRect(FLinearColor(1,.75f,.33f),cx+(PlayButton.x+5)*unit,cy+(PlayButton.y+5)*unit,(PlayButton.w-10)*unit,2*unit);
+    centered(TEXT("PLAY"),129,150,43,night);
     centered(TEXT("CAMPAIGN    /    60 MAZES"),198,280,19,cream);
 }
 
@@ -100,6 +118,12 @@ void AShadeHUD::DrawHUD()
         TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Title.png"));
         LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
+        EquipmentArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Equipment.png"));
+        ChapterArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Chapters.jpg"));
+        WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
+        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get()}){
+            if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
+        }
     }
     const LandscapeLayout layout(Canvas->SizeX,Canvas->SizeY);
     const float s=layout.scale,ox=layout.ox,oy=layout.oy;
@@ -231,8 +255,13 @@ void AShadeHUD::DrawHUD()
     }
 
     using C=FLinearColor;
-    C ink(.005,.012,.028),sea(.013,.035,.07),mint(.15,1,.76),gold(1,.58,.12),slate(.09,.18,.28);
-    auto box=[&](Box b,C c){ DrawRect(c,ox+b.x*s,oy+b.y*s,b.w*s,b.h*s); };
+    C ink(.006,.010,.016),mint(.22,.95,.70),gold(1,.64,.24),slate(.12,.17,.22);
+    auto box=[&](Box b,C color){
+        // Snap axis-aligned HUD fills to pixel boundaries without changing hit tests.
+        const float left=FMath::RoundToFloat(ox+b.x*s),top=FMath::RoundToFloat(oy+b.y*s);
+        const float right=FMath::RoundToFloat(ox+(b.x+b.w)*s),bottom=FMath::RoundToFloat(oy+(b.y+b.h)*s);
+        if(right>left && bottom>top) DrawRect(color,left,top,right-left,bottom-top);
+    };
     auto line=[&](Point a,Point b,C c,float w){
         DrawLine(ox+a.x*s,oy+a.y*s,ox+b.x*s,oy+b.y*s,c,w*s);
     };
@@ -254,21 +283,34 @@ void AShadeHUD::DrawHUD()
     const C edge=trim[chapter], cream(1,.9,.72),panel(.027,.034,.041);
     auto centered=[&](FString t,Box b,C color,float maxSize=1.5f){
         float tw=0,th=0;
-        GetTextSize(t,tw,th,nullptr,1.f);
-        const float zoom=s*FMath::Min(maxSize,FMath::Min((b.w-8)/FMath::Max(tw,1.f),(b.h-4)/FMath::Max(th,1.f)));
-        DrawText(t,color,ox+(b.x+b.w*.5f)*s-tw*zoom*.5f,
-                 oy+(b.y+b.h*.5f)*s-th*zoom*.5f,nullptr,zoom);
+        UFont* font=MenuFont();
+        GetTextSize(t,tw,th,font,1.f);
+        const float target=15.f*maxSize;
+        const float zoom=s*FMath::Min((b.w-8)/FMath::Max(tw,1.f),
+            FMath::Min(b.h-4,target)/FMath::Max(th,1.f));
+        SharpText(Canvas,t,font,color,ox+(b.x+b.w*.5f)*s-tw*zoom*.5f,
+                 oy+(b.y+b.h*.5f)*s-th*zoom*.5f,zoom,color.R>.15f);
     };
     auto card=[&](Box b,bool active=false,bool enabled=true){
-        box({b.x+3,b.y+4,b.w,b.h},ink);
-        box(b,active?gold:edge);
-        box({b.x+2,b.y+2,b.w-4,b.h-4},enabled?panel:ink);
-        box({b.x+3,b.y+3,b.w-6,2},active?gold:slate);
-        for(int j=0;j<2;j++) box({b.x+5+j*(b.w-12),b.y+5,2,2},edge);
+        const C steel(.21,.27,.31), darkSteel(.055,.075,.095),edgeColor=active?gold:steel;
+        box({b.x+3,b.y+4,b.w,b.h},C(.002,.004,.008,.85f));
+        box(b,edgeColor);
+        box({b.x+1,b.y+1,b.w-2,b.h-2},ink);
+        box({b.x+3,b.y+3,b.w-6,b.h-6},enabled?darkSteel:panel);
+        box({b.x+5,b.y+4,b.w-10,2},active?gold:C(.28,.33,.38));
+        box({b.x+5,b.y+b.h-6,b.w-10,2},C(.015,.021,.029));
+        for(int rivet=0;rivet<2;rivet++){
+            box({b.x+6+rivet*(b.w-14),b.y+8,3,3},edgeColor);
+            box({b.x+6+rivet*(b.w-14),b.y+b.h-11,3,3},edgeColor);
+        }
     };
     auto button=[&](Box b,FString t,C color,bool enabled=true){
         card(b,false,enabled);
-        if(enabled) box({b.x+3,b.y+3,b.w-6,b.h-6},color);
+        if(enabled){
+            box({b.x+4,b.y+4,b.w-8,b.h-8},color);
+            box({b.x+5,b.y+5,b.w-10,2},C(1,1,1,.38f));
+            box({b.x+5,b.y+b.h-7,b.w-10,3},C(0,0,0,.22f));
+        }
         centered(t,b,enabled?ink:cream,1.75f);
     };
     auto disc=[&](Point p,float r,C color){
@@ -278,14 +320,20 @@ void AShadeHUD::DrawHUD()
         }
     };
     DrawRect(ink,0,0,Canvas->SizeX,Canvas->SizeY);
-    if(Street){
+    if(ChapterArt){
+        // Six padded, equally sized tiles: two columns, three rows.
+        const float u=(chapter%2)*.5f,v=(chapter/2)*(1.f/3.f);
+        const float du=1.f/ChapterArt->GetSizeX(),dv=1.f/ChapterArt->GetSizeY();
+        DrawTexture(ChapterArt.Get(),ox-100*s,oy-72*s,1000*s,544*s,u+du,v+dv,.5f-2*du,1.f/3.f-2*dv);
+        box({-176,-48,1152,448},C(.008,.010,.014,.22f));
+    } else if(Street){
         DrawTexture(Street.Get(),ox-100*s,oy-200*s,1000*s,670*s,0,0,1,1,C::White);
         box({-176,-48,1152,448},C(edge.R*.35f,edge.G*.35f,edge.B*.35f,.15f));
         box({-176,-48,1152,448},C(.008,.01,.015,.28));
     }
     box({-5,-5,810,5},edge); box({-5,400,810,5},edge);
     box({-5,0,5,400},edge); box({800,0,5,400},edge);
-    box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,Street ? .80f : 1.f));
+    box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,ChapterArt ? .61f : Street ? .80f : 1.f));
     // Small inlaid seams on the road. They are intentionally dim and never
     // encroach on UI or obscure the hazard overlay.
     for(int x=20;x<800;x+=80) line({float(x),0},{float(x),400},C(.018,.022,.025,.18),.7f);
@@ -306,15 +354,46 @@ void AShadeHUD::DrawHUD()
             float a=b*Pi/2; disc(p+Point{std::cos(a),std::sin(a)}*15,1.6f,cream);
         }
     }
-    for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0 && Game.lit(k)) {
-        Point p=stage.pads[preview.pad[k]];
-        int rays=int(Game.width(k)*Game.range(k)/2);
-        int beams=Game.type(k)==Tower::Twins?2:1;
-        for(int beam=0;beam<beams;beam++) for(int j=0;j<=rays;j++){
-            float a=Game.angle(k)+beam*Pi+Game.width(k)*(float(j)/rays-.5f);
-            Point d{std::cos(a),std::sin(a)};
-            line(p,p+d*preview.reach(k,d),C(.64,.30,.045,.80f),2.0f);
+    // Canvas lines ignore alpha. Use a single translucent, vertex-colored
+    // cone mesh instead. Ray endpoints stay clipped to actual collision walls.
+    auto vertex=[&](Point p){return FVector2D(ox+p.x*s,oy+p.y*s);};
+    auto tri=[&](TArray<FCanvasUVTri>& mesh,Point a,Point b,Point d,C ac,C bc,C dc){
+        FCanvasUVTri t;
+        t.V0_Pos=vertex(a); t.V1_Pos=vertex(b); t.V2_Pos=vertex(d);
+        t.V0_UV=t.V1_UV=t.V2_UV=FVector2D(.5f,.5f);
+        t.V0_Color=ac; t.V1_Color=bc; t.V2_Color=dc;
+        mesh.Add(t);
+    };
+    for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0 && Game.lit(k)){
+        const Point origin=stage.pads[preview.pad[k]];
+        const float spread=Game.width(k),maxRange=Game.range(k);
+        const int rayCount=FMath::Clamp(FMath::CeilToInt(spread*85),24,360);
+        const int beams=Game.type(k)==Tower::Twins?2:1;
+        TArray<FCanvasUVTri> mesh;
+        mesh.Reserve(rayCount*3*beams);
+        const C light(1.f,.63f,.20f,.32f);
+        auto tint=[&](float distance){
+            return C(light.R,light.G,light.B,FMath::Lerp(.36f,.09f,FMath::Clamp(distance/maxRange,0.f,1.f)));
+        };
+        for(int beam=0;beam<beams;beam++){
+            for(int ray=0;ray<rayCount;ray++){
+                const float a=Game.angle(k)+beam*Pi+spread*(float(ray)/rayCount-.5f);
+                const float nextA=a+spread/rayCount;
+                const Point d0{std::cos(a),std::sin(a)},d1{std::cos(nextA),std::sin(nextA)};
+                const float len0=preview.reach(k,d0),len1=preview.reach(k,d1);
+                const Point mid0=origin+d0*(len0*.55f),mid1=origin+d1*(len1*.55f);
+                const Point far0=origin+d0*len0,far1=origin+d1*len1;
+                const C midTint0=tint(len0*.55f),midTint1=tint(len1*.55f);
+                tri(mesh,origin,mid0,mid1,light,midTint0,midTint1);
+                tri(mesh,mid0,far0,far1,midTint0,tint(len0),tint(len1));
+                tri(mesh,mid0,far1,mid1,midTint0,tint(len1),midTint1);
+            }
         }
+        if(WhiteArt && WhiteArt->GetResource()){
+            FCanvasTriangleItem item(mesh,WhiteArt->GetResource());
+            item.BlendMode=SE_BLEND_Translucent;
+            Canvas->DrawItem(item);
+        } else Canvas->K2_DrawTriangle(nullptr,mesh);
     }
     for(Box b:Levels[Game.level].walls) if(b.w && b.h) {
         box({b.x+3,b.y+4,b.w,b.h},C(.003,.005,.007,.8));
@@ -330,6 +409,14 @@ void AShadeHUD::DrawHUD()
     }
     bool build=Game.phase==Phase::Build;
     C cyan(.08,.65,1);
+    auto equipment=[&](int index,Point center,float size,float degrees,C tint=C::White){
+        if(!EquipmentArt) return false;
+        const float cell=1.f/3.f,insetU=1.f/EquipmentArt->GetSizeX(),insetV=1.f/EquipmentArt->GetSizeY();
+        DrawTexture(EquipmentArt.Get(),ox+(center.x-size*.5f)*s,oy+(center.y-size*.5f)*s,
+            size*s,size*s,(index%3)*cell+insetU,(index/3)*cell+insetV,
+            cell-2*insetU,cell-2*insetV,tint,BLEND_Translucent,1.f,false,degrees,FVector2D(.5,.5));
+        return true;
+    };
     auto crossingArt=[&](Point center,Point axis,bool jump,float size=1.f){
         Point side{-axis.y,axis.x};
         const C shell=jump?gold:cyan;
@@ -367,6 +454,8 @@ void AShadeHUD::DrawHUD()
             }
         } else {
             crossingArt(center,axis,i==Game.ramp);
+            const float orientation=std::atan2(axis.y,axis.x)*180.f/Pi;
+            equipment(i==Game.ramp?6:7,center,60.f,orientation+(i==Game.ramp?29.f:0.f));
             if(build) circle(center,18,i==Game.ramp?gold:cyan);
             if(i==Game.pipe && Game.pulling()){
                 const float pulse=16.f+8.f*std::sin(Game.time*12);
@@ -381,6 +470,11 @@ void AShadeHUD::DrawHUD()
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
     auto towerIcon=[&](int k,Point p,float size,C tint=C::White){
+        const Tower type=Game.type(k);
+        const float heading=(type==Tower::Beacon || type==Tower::Strobe)?0.f:Game.angle(k)*180.f/Pi;
+        C artTint=tint;
+        if(!Game.lit(k)) artTint=C(tint.R*.52f,tint.G*.52f,tint.B*.52f,tint.A);
+        if(equipment(int(type),p,size,heading,artTint)) return;
         if(LighthouseIcons){
             const int frame=Game.iconFrame(k);
             DrawTexture(LighthouseIcons.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
@@ -397,7 +491,7 @@ void AShadeHUD::DrawHUD()
         disc(p+Point{2,3},21,ink);
         disc(p,17,C(.14,.11,.09));
         circle(p,17,Game.lit(k)?gold:edge);
-        towerIcon(k,p,44);
+        towerIcon(k,p,49);
         if(build && Game.selected==k) circle(p,21,mint);
     }
     const C hot(.98,.24,.12),silver(.78,.84,.90);
@@ -406,10 +500,12 @@ void AShadeHUD::DrawHUD()
         disc(Game.ball+Point{2,3},9+lift*.07f,C(.005,.008,.014,.85f));
         const Point marble=Game.ball-Point{0,lift};
         const float radius=10+lift*.045f;
-        disc(marble,radius,Game.damage()>0?hot:C(.22,.29,.34));
-        disc(marble-Point{1.7f,2.0f},radius*.76f,Game.damage()>0?C(1,.55,.27):silver);
-        disc(marble-Point{3.5f,4.2f},radius*.31f,C::White);
-        circle(marble,radius,C(.74,.80,.84));
+        if(!equipment(8,marble,radius*2.28f,0.f,Game.damage()>0?C(1,.56f,.35f):C::White)){
+            disc(marble,radius,Game.damage()>0?hot:C(.22,.29,.34));
+            disc(marble-Point{1.7f,2.0f},radius*.76f,Game.damage()>0?C(1,.55,.27):silver);
+            disc(marble-Point{3.5f,4.2f},radius*.31f,C::White);
+            circle(marble,radius,C(.74,.80,.84));
+        }
     } else {
         // A brief trace within the pipe rather than drawing through its shell.
         circle(Game.ball,5,C(.12,.63,.85,.6));
@@ -430,7 +526,7 @@ void AShadeHUD::DrawHUD()
             const Box b=LandscapeLayout::tower(stage.count,i);
             const bool placed=Game.pad[i]>=0;
             card(b,Game.selected==i,!placed);
-            const float sz=std::min(b.w-12,b.h-32);
+            const float sz=std::min(b.w-7,b.h-27);
             towerIcon(i,{b.x+b.w*.5f,b.y+b.h*.45f},sz,placed?C(.60,.60,.60,1):C::White);
             centered(names[int(Game.type(i))],{b.x,b.y+b.h-26,b.w,24},cream,1.15f);
             const Point badge{b.x+b.w-13,b.y+13};
@@ -443,7 +539,8 @@ void AShadeHUD::DrawHUD()
             const bool equipped=(jump?Game.ramp:Game.pipe)>=0;
             const Box b=jump?LandscapeLayout::Ramp:LandscapeLayout::Pipe;
             card(b,ChooseRamp==jump,units>0);
-            crossingArt({b.x+b.w*.5f,b.y+41},{1,0},jump,1.5f);
+            const Point itemPosition{b.x+b.w*.5f,b.y+42};
+            if(!equipment(jump?6:7,itemPosition,88,0.f)) crossingArt(itemPosition,{1,0},jump,1.5f);
             centered(jump?TEXT("RAMP"):TEXT("PIPE"),{b.x,b.y+76,b.w,27},cream,1.5f);
             const Point badge{b.x+b.w-20,b.y+20};
             disc(badge,15,ink); circle(badge,15,units?mint:edge);

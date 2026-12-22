@@ -27,6 +27,12 @@ private:
     TObjectPtr<UTexture2D> LighthouseIcons;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> TitleStreet;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> EquipmentArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> ChapterArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> WhiteArt;
     bool ShowingTitle=true;
     bool TriedStreet=false;
     void DrawTitleScreen();
