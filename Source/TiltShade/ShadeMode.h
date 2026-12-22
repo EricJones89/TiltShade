@@ -24,7 +24,11 @@ private:
     TObjectPtr<UTexture2D> Street;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> LighthouseIcons;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> TitleStreet;
+    bool ShowingTitle=true;
     bool TriedStreet=false;
+    void DrawTitleScreen();
     Shade::Maze Game;
     bool Held=false, Calibrated=false;
     FVector Neutral=FVector::ZeroVector;

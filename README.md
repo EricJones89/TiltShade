@@ -4,7 +4,7 @@ A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the e
 
 ## Play in Unreal
 
-Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport.
+Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport. On the title screen click or tap **Play** (or press Enter) to start First Light in placement mode.
 
 1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
 2. Tap or click one ring per tower (three to six). The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.

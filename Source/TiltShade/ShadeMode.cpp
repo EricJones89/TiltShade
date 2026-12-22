@@ -16,6 +16,42 @@ AShadeMode::AShadeMode()
     HUDClass=AShadeHUD::StaticClass();
 }
 
+namespace { constexpr Shade::Box PlayButton{-125,91,250,76}; }
+
+void AShadeHUD::DrawTitleScreen()
+{
+    const float w=Canvas->SizeX, h=Canvas->SizeY;
+    const float unit=FMath::Min(w/900.f,h/540.f);
+    const float cx=w*.5f, cy=h*.5f;
+    const FLinearColor night(.006f,.012f,.022f), cream(1,.87f,.58f), amber(1,.48f,.045f);
+    DrawRect(night,0,0,w,h);
+    if(TitleStreet){
+        const float cover=FMath::Max(w/TitleStreet->GetSizeX(),h/TitleStreet->GetSizeY());
+        const float tw=TitleStreet->GetSizeX()*cover, th=TitleStreet->GetSizeY()*cover;
+        DrawTexture(TitleStreet.Get(),cx-tw*.5f,cy-th*.5f,tw,th,0,0,1,1);
+        DrawRect(FLinearColor(.004f,.009f,.018f,.65f),0,0,w,h);
+    }
+    auto centered=[&](const FString& text,float y,float span,float height,FLinearColor color){
+        float widthPx=0,heightPx=0;
+        GetTextSize(text,widthPx,heightPx,nullptr,1.f);
+        if(widthPx<=0 || heightPx<=0) return;
+        const float scale=unit*FMath::Min(span/widthPx,height/heightPx);
+        DrawText(text,color,cx-widthPx*scale*.5f,cy+y*unit-heightPx*scale*.5f,nullptr,scale);
+    };
+    centered(TEXT("E A S T   1 4 T H   S T     /     N Y C     1 9 7 6"),-136,390,21,cream);
+    for(int stripe=0;stripe<3;stripe++){
+        const FLinearColor paint[]={amber,FLinearColor(.93f,.19f,.03f),FLinearColor(.52f,.05f,.02f)};
+        DrawRect(paint[stripe],cx-292*unit,cy+(1+6*stripe)*unit,584*unit,5*unit);
+    }
+    centered(TEXT("TILTSHADE"),-61,590,112,night);
+    centered(TEXT("TILTSHADE"),-67,590,112,cream);
+    centered(TEXT("Place the lights. Escape through the shadows."),49,490,25,FLinearColor::White);
+    DrawRect(night,cx-125*unit,cy+97*unit,250*unit,76*unit);
+    DrawRect(amber,cx+PlayButton.x*unit,cy+PlayButton.y*unit,PlayButton.w*unit,PlayButton.h*unit);
+    centered(TEXT("Play"),129,150,43,night);
+    centered(TEXT("CAMPAIGN    /    60 MAZES"),198,280,19,cream);
+}
+
 void AShadeHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -25,6 +61,7 @@ void AShadeHUD::DrawHUD()
     pc.bShowMouseCursor=true;
     if(!TriedStreet){
         TriedStreet=true;
+        TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Title.png"));
         LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
     }
@@ -36,6 +73,19 @@ void AShadeHUD::DrawHUD()
     bool down=false;
     pc.GetInputTouchState(ETouchIndex::Touch1,x,y,down);
     if(!down) down=pc.IsInputKeyDown(EKeys::LeftMouseButton) && pc.GetMousePosition(x,y);
+    if(ShowingTitle){
+        DrawTitleScreen();
+        const float unit=FMath::Min(Canvas->SizeX/900.f,Canvas->SizeY/540.f);
+        const Point pointer{(x-Canvas->SizeX*.5f)/unit,(y-Canvas->SizeY*.5f)/unit};
+        if((down && !Held && PlayButton.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
+            Game=Maze{};
+            ShowingTitle=false;
+            TitleStreet=nullptr;
+        }
+        // Consume this press until release so it cannot place a tower.
+        Held=down;
+        return;
+    }
     Point tap{(x-ox)/s,(y-oy)/s};
     auto changeLevel=[&](int delta){
         int index=(Game.level+delta+LevelCount)%LevelCount;
