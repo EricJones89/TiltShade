@@ -30,6 +30,14 @@ struct LandscapeLayout {
                 2+(index/columns)*396.f/rows,w,h};
     }
 };
+// Keep the full larger world visible in the existing landscape board viewport.
+// Input uses the inverse projection, while menu hit areas remain unchanged.
+struct BoardMap {
+    static constexpr float Scale=800.f/WorldWidth;
+    static Point toView(Point p){return p*Scale;}
+    static Point toWorld(Point p){return p*(1.f/Scale);}
+    static Box toView(Box b){return {b.x*Scale,b.y*Scale,b.w*Scale,b.h*Scale};}
+};
 struct TitleLayout {
     float scale,cx,cy;
     TitleLayout(float w,float h)

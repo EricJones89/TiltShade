@@ -17,20 +17,26 @@ mixes = ['012 321 405 534 145 032 301 214 315 054',
          '1234 0145 0125 1345 0234 2345 0135 1245 0345 1345',
          '01234 01235 01245 01345 02345 12345 01245 12345 01345 12345',
          '012345 '*10]
-cells = [(x,y) for x in range(8) for y in range(4)]
+WIDTH, HEIGHT = 12, 6
+START, GOAL = (0, 3), (WIDTH-1, 0)
+cells = [(x,y) for x in range(WIDTH) for y in range(HEIGHT)]
 edges = [(a,b) for a in cells for b in cells if a<b and sum(abs(i-j) for i,j in zip(a,b))==1]
 
+neighbors = {a: [] for a in cells}
+for a,b in edges:
+    neighbors[a].append(b)
+    neighbors[b].append(a)
+
 def path(blocked):
-    paths={(0,2):[(0,2)]}
-    queue=[(0,2)]
+    paths={START:[START]}
+    queue=[START]
     for a in queue:
-        for u,v in edges:
-            if (u,v) in blocked or a not in (u,v): continue
-            b=v if a==u else u
+        for b in neighbors[a]:
+            if tuple(sorted((a,b))) in blocked: continue
             if b not in paths:
                 paths[b]=paths[a]+[b]
                 queue.append(b)
-    return paths.get((7,0)) if len(paths)==32 else None
+    return paths.get(GOAL) if len(paths)==len(cells) else None
 
 def point(cell):
     return tuple(i*100+50 for i in cell)
@@ -40,7 +46,7 @@ def values(items):
 
 boards=[]
 routes=[]
-guide=['# TILTSHADE campaign','', 'Every maze has four spare foundations. Optionally upgrade the four slow crossings with one fast ramp and one sheltered pipe. Each chapter stays on one floor.']
+guide=['# TILTSHADE campaign','', 'Every maze uses a 12 × 6 grid. Three crossing sockets lie on the reference route and a fourth opens an alternate passage. All four are traversable without supplies; optionally equip one ramp and one pipe.']
 seen=set()
 for chapter,(region,names) in enumerate(chapters):
     guide+=['',f'## {region}', '', '| Stage | Inventory |','| --- | --- |']
@@ -50,22 +56,36 @@ for chapter,(region,names) in enumerate(chapters):
         guide.append(f'| {n:02} · {name} | {", ".join(inventory)} |')
 
         rng=random.Random(6000+n)
-        for attempt in range(200000):
-            blocked=rng.sample(edges,10+chapter*2+j%2)
+        for attempt in range(4000):
+            columns = [rng.randrange(1,4), rng.randrange(4,7), rng.randrange(7,11)]
+            gaps = [rng.randrange(4,6), rng.randrange(0,2), rng.randrange(3,6)]
+            if n % 2 == 0:
+                gaps = [HEIGHT-1-y for y in gaps]
+            blocked = [((x,y),(x+1,y)) for x,gap in zip(columns,gaps)
+                       for y in range(HEIGHT) if y != gap]
+            candidates = [edge for edge in edges if edge not in blocked
+                          and edge not in [((x,y),(x+1,y)) for x,y in zip(columns,gaps)]]
+            blocked += rng.sample(candidates, 11+chapter*3+j%3)
             route=path(set(blocked))
-            if route and len(route)==10+2*min(4,chapter) and tuple(route) not in seen: break
+            if route and 23+chapter <= len(route) <= 37+chapter and tuple(route) not in seen: break
         else: raise ValueError(n)
         seen.add(tuple(route))
-        # Close two passages on the reference route. Two other walls offer shortcuts.
-        gates=rng.sample([tuple(sorted(pair)) for pair in zip(route[1:-2],route[2:-1])],2)
-        sites=gates+rng.sample(blocked,2)
+        # Three offset chokepoints need a crossing; one additional socket opens a shortcut.
+        gates=[((x,y),(x+1,y)) for x,y in zip(columns,gaps)]
+        sites=gates+rng.sample(blocked,1)
         rng.shuffle(sites)
         blocked.extend(gates)
         walls=[]
         for (x,y),(u,v) in blocked:
             walls.append((100*u-8,100*y,16,100) if x!=u else (100*x,100*v-8,100,16))
         off=[c for c in cells if c not in route]
-        pads=rng.sample(off,len(inventory))+rng.sample([c for c in route[1:-1]],4)
+        rng.shuffle(off)
+        blocked_set=set(blocked)
+        def safety(cell):
+            shielding=sum(tuple(sorted((cell,near))) in blocked_set for near in neighbors[cell])
+            distance=min(sum(abs(a-b) for a,b in zip(cell,target)) for target in route)
+            return min(distance,4)*3+shielding*2
+        pads=sorted(off,key=safety,reverse=True)[:len(inventory)]+rng.sample(route[1:-1],4)
         rng.shuffle(pads)
         sockets=[((x+u)*50+50,(y+v)*50+50,u-x,v-y) for (x,y),(u,v) in sites]
         types=','.join('Tower::'+t for t in inventory)

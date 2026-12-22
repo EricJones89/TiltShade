@@ -33,6 +33,8 @@ private:
     TObjectPtr<UTexture2D> ChapterArt;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> WhiteArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> WallArt;
     bool ShowingTitle=true;
     bool TriedStreet=false;
     void DrawTitleScreen();

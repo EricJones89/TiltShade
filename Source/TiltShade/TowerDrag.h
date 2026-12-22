@@ -22,7 +22,7 @@ struct TowerDrag {
         if(!moving) return;
         target=-1;
         for(int i=0;i<game.board().count+4;i++){
-            if((point-game.board().pads[i]).length()>32) continue;
+            if((point-game.board().pads[i]).length()>42) continue;
             for(int k=0;k<game.board().count;k++)
                 if(game.pad[k]==i && k!=tower) return;
             target=i;

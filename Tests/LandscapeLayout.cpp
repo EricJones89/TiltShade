@@ -11,6 +11,11 @@ int main(){
             assert((layout.board(layout.screen(middle))-middle).length()<.01f);
         };
         verify({0,0,800,400});
+        const Point projected=BoardMap::toView(Point{WorldWidth,WorldHeight});
+        assert(std::abs(projected.x-800)<.01f && std::abs(projected.y-400)<.01f);
+        const Point worldPoint{WorldWidth*.35f,WorldHeight*.61f};
+        const Point onScreen=layout.screen(BoardMap::toView(worldPoint));
+        assert((BoardMap::toWorld(layout.board(onScreen))-worldPoint).length()<.01f);
         verify(LandscapeLayout::Previous); verify(LandscapeLayout::Next);
         verify(LandscapeLayout::Chapter); verify(LandscapeLayout::Stage); verify(LandscapeLayout::Pause);
         verify(LandscapeLayout::LightsHeader); verify(LandscapeLayout::SuppliesHeader);

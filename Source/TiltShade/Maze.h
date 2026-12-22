@@ -22,7 +22,7 @@ struct Crossing {
 };
 struct Level {
     Tower inventory[6];
-    Box walls[23];
+    Box walls[64];
     const char* name;
     int count=3;
     Point pads[10];
@@ -32,7 +32,8 @@ constexpr Level Levels[]={
 #include "Campaign.inl"
 };
 constexpr int LevelCount=sizeof(Levels)/sizeof(Level);
-constexpr Point Goal{735,60};
+constexpr float WorldWidth=1200, WorldHeight=600;
+constexpr Point Start{50,350}, Goal{1150,50};
 
 constexpr float Pi=3.14159265f;
 enum class Phase { Build, Run, Paused, Won, Lost };
@@ -51,7 +52,7 @@ struct Maze {
     const Level& board() const { return Levels[level]; }
     Tower type(int k) const { return Levels[level].inventory[k]; }
     int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, aim=0, floodAim=0, spin=1, offset=0;
-    Point ball{50,250}, velocity{};
+    Point ball=Start, velocity{};
     float health=100, time=0;
     int ramp=-1, pipe=-1, crossing=-1;
     bool usedRamp=false, usedPipe=false;
@@ -89,7 +90,7 @@ struct Maze {
         for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
     void reset(bool run) {
-        usedRamp=usedPipe=false; crossing=-1; progress=0; ball={50,250}; velocity={}; health=100; time=0;
+        usedRamp=usedPipe=false; crossing=-1; progress=0; ball=Start; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
     bool lit(int k) const {
@@ -128,12 +129,13 @@ struct Maze {
         }
     }
     float range(int k) const {
+        const float difficulty=1.f+.02f*(level/10);
         switch(type(k)) {
-            case Tower::Watchman: return 350;
-            case Tower::Beacon: return 108;
-            case Tower::Floodlight: return 160;
-            case Tower::Strobe: return 195;
-            default: return 255;
+            case Tower::Watchman: return 350*difficulty;
+            case Tower::Beacon: return 108*difficulty;
+            case Tower::Floodlight: return 160*difficulty;
+            case Tower::Strobe: return 195*difficulty;
+            default: return 255*difficulty;
         }
     }
     // Clip a ray against each wall using the two axis intervals.
@@ -171,7 +173,7 @@ struct Maze {
                 default: rate+=20;
             }
         }
-        return rate;
+        return rate*(1.f+.03f*(level/10));
     }
     void step(Point tilt,float dt) {
         if(phase==Phase::Build) { time+=dt; return; }
@@ -214,8 +216,8 @@ struct Maze {
             for(int i:pad) if(i>=0) hit|=(ball-board().pads[i]).length()<24;
             if(hit) { position=old; speed*=-0.25f; }
         };
-        move(ball.x,velocity.x,800);
-        move(ball.y,velocity.y,400);
+        move(ball.x,velocity.x,WorldWidth);
+        move(ball.y,velocity.y,WorldHeight);
         // Only enter head-on. The 24-unit landing clears walls and tower bases.
         for(int site=0;site<4;site++) {
             const Crossing& gate=board().sites[site];

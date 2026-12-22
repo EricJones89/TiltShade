@@ -1,6 +1,6 @@
 # TILTSHADE campaign
 
-Every maze has four spare foundations. Optionally upgrade the four slow crossings with one fast ramp and one sheltered pipe. Each chapter stays on one floor.
+Every maze uses a 12 × 6 grid. Three crossing sockets lie on the reference route and a fourth opens an alternate passage. All four are traversable without supplies; optionally equip one ramp and one pipe.
 
 ## Breakwater
 

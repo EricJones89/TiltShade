@@ -73,8 +73,9 @@ int main(){
     m.reset(true);
     m.phase=Phase::Paused; m.step({1,0},.01f);
     assert(m.time==0 && m.ball.x==50);
-    struct Route { int ramp,pipe; Point points[20]; };
+    struct Route { int ramp,pipe; Point points[72]; };
     static_assert(LevelCount==60);
+    static_assert(WorldWidth==1200 && WorldHeight==600);
     Maze twins;
     twins.level=2;
     twins.place(0);
@@ -98,6 +99,18 @@ int main(){
         setup.equip(routes[i].ramp,true,stock);
         setup.equip(routes[i].pipe,false,stock);
         auto& board=setup.board();
+        int routeLength=0,routeGates=0,wallCount=0;
+        while(routeLength<72 && route[routeLength].x>0) ++routeLength;
+        assert(routeLength>=23+i/10 && routeLength<=37+i/10);
+        assert((route[0]-Start).length()<.01f && (route[routeLength-1]-Goal).length()<.01f);
+        for(int j=1;j<routeLength;j++){
+            assert(std::abs((route[j]-route[j-1]).length()-100.f)<.01f);
+            const Point center=(route[j]+route[j-1])*.5f;
+            for(auto socket:board.sites) if((socket.center()-center).length()<.01f) ++routeGates;
+        }
+        assert(routeGates==3);
+        for(auto wall:board.walls) if(wall.w) ++wallCount;
+        assert(wallCount>=29+3*(i/10) && wallCount<=64);
         for(int j=0;j<board.count+4;j++){
             Point p=board.pads[j];
             for(auto wall:board.walls) assert(!wall.contains(p));

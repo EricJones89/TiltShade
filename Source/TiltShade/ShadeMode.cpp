@@ -132,7 +132,8 @@ void AShadeHUD::DrawHUD()
         EquipmentArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Equipment.png"));
         ChapterArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Chapters.jpg"));
         WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
-        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get()}){
+        WallArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Wall.png"));
+        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get()}){
             if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
         }
     }
@@ -167,6 +168,7 @@ void AShadeHUD::DrawHUD()
         return;
     }
     Point tap=layout.board({pointerX,pointerY});
+    const Point worldTap=BoardMap::toWorld(tap);
     auto changeLevel=[&](int delta){
         int index=(Game.level+delta+LevelCount)%LevelCount;
         Game=Maze{};
@@ -188,18 +190,18 @@ void AShadeHUD::DrawHUD()
                 bool trayHit=false;
                 for(int k=0;k<Game.board().count;k++)
                     if(LandscapeLayout::tower(Game.board().count,k).contains(tap)){
-                        Drag.begin(Game,k,tap,true); DragTouch=touch; trayHit=true; break;
+                        Drag.begin(Game,k,worldTap,true); DragTouch=touch; trayHit=true; break;
                     }
                 if(!trayHit && Box{0,0,800,400}.contains(tap)){
                     // Prefer the closest of competing sockets and pads.
-                    float nearest=36;
+                    float nearest=45;
                     int pad=-1, site=-1;
                     for(int i=0;i<Game.board().count+4;i++){
-                        float distance=(tap-Game.board().pads[i]).length();
+                        float distance=(worldTap-Game.board().pads[i]).length();
                         if(distance<nearest) { nearest=distance; pad=i; }
                     }
                     for(int i=0;i<4;i++){
-                        float distance=(tap-Game.board().sites[i].center()).length();
+                        float distance=(worldTap-Game.board().sites[i].center()).length();
                         if(distance<nearest) { nearest=distance; site=i; }
                     }
                     if(site>=0){
@@ -212,7 +214,7 @@ void AShadeHUD::DrawHUD()
                         }
                     } else if(pad>=0){
                         for(int k=0;k<Game.board().count;k++)
-                            if(Game.pad[k]==pad) Drag.begin(Game,k,tap,false);
+                            if(Game.pad[k]==pad) Drag.begin(Game,k,worldTap,false);
                         if(Drag.tower<0) Game.place(pad);
                         DragTouch=touch;
                     }
@@ -236,7 +238,7 @@ void AShadeHUD::DrawHUD()
         if(DragTouch && !touch) Drag.release(Game);
         else if(!DragTouch && !mouseValid) Drag=TowerDrag{};
         else {
-            Drag.update(Game,tap);
+            Drag.update(Game,worldTap);
             if(!down) Drag.release(Game);
         }
     }
@@ -288,8 +290,6 @@ void AShadeHUD::DrawHUD()
         C(.052,.063,.074),C(.024,.031,.06),C(.062,.031,.055)};
     const C trim[]={C(.55,.42,.26),C(.32,.62,.68),C(.80,.46,.19),
         C(.43,.56,.68),C(.39,.41,.68),C(.68,.34,.47)};
-    const C concrete[]={C(.37,.35,.30),C(.34,.43,.44),C(.51,.38,.26),
-        C(.34,.40,.45),C(.28,.32,.43),C(.44,.30,.38)};
     const int chapter=FMath::Clamp(Game.level/10,0,5);
     const C edge=trim[chapter], cream(1,.9,.72),panel(.027,.034,.041);
     auto centered=[&](FString t,Box b,C color,float maxSize=1.5f){
@@ -357,19 +357,20 @@ void AShadeHUD::DrawHUD()
         else if(chapter==1 || chapter==3) box({float(x),402,16,2},edge);
         else box({float(x),-3,3,3},cream);
     }
+    constexpr float mapScale=BoardMap::Scale;
     Maze preview=Game;
     if(Drag.moving) preview.pad[Drag.tower]=Drag.target;
     for(int i=0;i<stage.count+4;i++){
-        Point p=stage.pads[i];
-        disc(p,17,C(.035,.027,.022)); circle(p,17,edge);
-        circle(p,13,C(.17,.16,.13)); 
+        Point p=BoardMap::toView(stage.pads[i]);
+        disc(p,17*mapScale,C(.035,.027,.022)); circle(p,17*mapScale,edge);
+        circle(p,13*mapScale,C(.17,.16,.13)); 
         for(int b=0;b<4;b++){
-            float a=b*Pi/2; disc(p+Point{std::cos(a),std::sin(a)}*15,1.6f,cream);
+            float a=b*Pi/2; disc(p+Point{std::cos(a),std::sin(a)}*(15*mapScale),1.6f*mapScale,cream);
         }
     }
     // Canvas lines ignore alpha. Use a single translucent, vertex-colored
     // cone mesh instead. Ray endpoints stay clipped to actual collision walls.
-    auto vertex=[&](Point p){return FVector2D(ox+p.x*s,oy+p.y*s);};
+    auto vertex=[&](Point p){const Point v=BoardMap::toView(p); return FVector2D(ox+v.x*s,oy+v.y*s);};
     auto tri=[&](TArray<FCanvasUVTri>& mesh,Point a,Point b,Point d,C ac,C bc,C dc){
         FCanvasUVTri t;
         t.V0_Pos=vertex(a); t.V1_Pos=vertex(b); t.V2_Pos=vertex(d);
@@ -380,7 +381,7 @@ void AShadeHUD::DrawHUD()
     for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0 && Game.lit(k)){
         const Point origin=stage.pads[preview.pad[k]];
         const float spread=Game.width(k),maxRange=Game.range(k);
-        const int rayCount=FMath::Clamp(FMath::CeilToInt(spread*85),24,360);
+        const int rayCount=FMath::Clamp(FMath::CeilToInt(spread*85*mapScale),24,300);
         const int beams=Game.type(k)==Tower::Twins?2:1;
         TArray<FCanvasUVTri> mesh;
         mesh.Reserve(rayCount*3*beams);
@@ -388,18 +389,31 @@ void AShadeHUD::DrawHUD()
         auto tint=[&](float distance){
             return C(light.R,light.G,light.B,FMath::Lerp(.36f,.09f,FMath::Clamp(distance/maxRange,0.f,1.f)));
         };
+        auto boundedReach=[&](Point dir){
+            float limit=preview.reach(k,dir);
+            if(dir.x>0.0001f) limit=std::min(limit,(WorldWidth-origin.x)/dir.x);
+            if(dir.x<-.0001f) limit=std::min(limit,-origin.x/dir.x);
+            if(dir.y>0.0001f) limit=std::min(limit,(WorldHeight-origin.y)/dir.y);
+            if(dir.y<-.0001f) limit=std::min(limit,-origin.y/dir.y);
+            return std::max(0.f,limit);
+        };
         for(int beam=0;beam<beams;beam++){
+            const float startAngle=Game.angle(k)+beam*Pi-spread*.5f;
+            Point d0{std::cos(startAngle),std::sin(startAngle)};
+            float len0=boundedReach(d0);
             for(int ray=0;ray<rayCount;ray++){
-                const float a=Game.angle(k)+beam*Pi+spread*(float(ray)/rayCount-.5f);
-                const float nextA=a+spread/rayCount;
-                const Point d0{std::cos(a),std::sin(a)},d1{std::cos(nextA),std::sin(nextA)};
-                const float len0=preview.reach(k,d0),len1=preview.reach(k,d1);
+                // Reuse the preceding endpoint; the expanded campaign has
+                // more walls, so avoid duplicate per-ray wall clipping.
+                const float nextA=startAngle+spread*float(ray+1)/rayCount;
+                const Point d1{std::cos(nextA),std::sin(nextA)};
+                const float len1=boundedReach(d1);
                 const Point mid0=origin+d0*(len0*.55f),mid1=origin+d1*(len1*.55f);
                 const Point far0=origin+d0*len0,far1=origin+d1*len1;
                 const C midTint0=tint(len0*.55f),midTint1=tint(len1*.55f);
                 tri(mesh,origin,mid0,mid1,light,midTint0,midTint1);
                 tri(mesh,mid0,far0,far1,midTint0,tint(len0),tint(len1));
                 tri(mesh,mid0,far1,mid1,midTint0,tint(len1),midTint1);
+                d0=d1; len0=len1;
             }
         }
         if(WhiteArt && WhiteArt->GetResource()){
@@ -408,16 +422,30 @@ void AShadeHUD::DrawHUD()
             Canvas->DrawItem(item);
         } else Canvas->K2_DrawTriangle(nullptr,mesh);
     }
-    for(Box b:Levels[Game.level].walls) if(b.w && b.h) {
-        box({b.x+3,b.y+4,b.w,b.h},C(.003,.005,.007,.8));
-        box(b,C(.10,.105,.11));
-        box({b.x+1,b.y+1,std::max(0.f,b.w-2),std::max(0.f,b.h-2)},concrete[chapter]);
-        box({b.x+1,b.y+1,std::max(0.f,b.w-2),1.8f},edge);
-        box({b.x+1,b.y+b.h-3,std::max(0.f,b.w-2),2},slate);
-        const bool horizontal=b.w>b.h;
-        for(float a=12;a<(horizontal?b.w:b.h)-7;a+=24){
-            if(horizontal) line({b.x+a,b.y+3},{b.x+a,b.y+b.h-3},C(.09,.10,.11),1.2f);
-            else line({b.x+3,b.y+a},{b.x+b.w-3,b.y+a},C(.09,.10,.11),1.2f);
+    for(Box worldWall:Levels[Game.level].walls) if(worldWall.w && worldWall.h){
+        const Box wall=BoardMap::toView(worldWall);
+        const bool horizontal=wall.w>=wall.h;
+        const Point center{wall.x+wall.w*.5f,wall.y+wall.h*.5f};
+        // A crisp silhouette and low cast shadow stay just outside the real
+        // collision footprint. The art is rotated, not stretched sideways.
+        box({wall.x+1.7f,wall.y+2.2f,wall.w,wall.h},C(.002,.004,.006,.78f));
+        box(wall,C(.072,.092,.112));
+        if(WallArt){
+            const float length=horizontal?wall.w:wall.h,thickness=horizontal?wall.h:wall.w;
+            DrawTexture(WallArt.Get(),ox+(center.x-length*.5f)*s,oy+(center.y-thickness*.5f)*s,
+                length*s,thickness*s,0,0,1,1,C::White,BLEND_Translucent,1.f,false,horizontal?0.f:90.f,FVector2D(.5,.5));
+        } else {
+            box({wall.x+1,wall.y+1,std::max(0.f,wall.w-2),std::max(0.f,wall.h-2)},C(.29,.34,.39));
+        }
+        // One thin continuous rim, consistent on all backgrounds. No
+        // overhanging masonry or hazard stripes that obscure the path.
+        const C rim(.56,.62,.66);
+        if(horizontal){
+            box({wall.x,wall.y,wall.w,1.f},rim);
+            box({wall.x,wall.y+wall.h-1,wall.w,1.f},C(.035,.055,.072));
+        } else {
+            box({wall.x,wall.y,1.f,wall.h},rim);
+            box({wall.x+wall.w-1,wall.y,1.f,wall.h},C(.035,.055,.072));
         }
     }
     bool build=Game.phase==Phase::Build;
@@ -456,29 +484,33 @@ void AShadeHUD::DrawHUD()
         }
     };
     for(int i=0;i<4;i++){
-        Point center=stage.sites[i].center(),axis=stage.sites[i].axis(),side{-axis.y,axis.x};
+        Point center=BoardMap::toView(stage.sites[i].center()),axis=stage.sites[i].axis(),side{-axis.y,axis.x};
         if(i!=Game.ramp && i!=Game.pipe){
-            line(center-axis*25,center+axis*25,slate,25);
-            line(center-axis*25,center+axis*25,ink,19);
+            line(center-axis*(25*mapScale),center+axis*(25*mapScale),slate,25*mapScale);
+            line(center-axis*(25*mapScale),center+axis*(25*mapScale),ink,19*mapScale);
             if(build){
-                disc(center,14,ink); circle(center,14,mint);
-                line(center-axis*8,center+axis*8,mint,2);
-                line(center-side*8,center+side*8,mint,2);
+                disc(center,14*mapScale,ink); circle(center,14*mapScale,mint);
+                line(center-axis*(8*mapScale),center+axis*(8*mapScale),mint,2);
+                line(center-side*(8*mapScale),center+side*(8*mapScale),mint,2);
             }
         } else {
-            crossingArt(center,axis,i==Game.ramp);
+            crossingArt(center,axis,i==Game.ramp,mapScale);
             const float orientation=std::atan2(axis.y,axis.x)*180.f/Pi;
-            equipment(i==Game.ramp?6:7,center,60.f,orientation+(i==Game.ramp?29.f:0.f));
-            if(build) circle(center,18,i==Game.ramp?gold:cyan);
+            equipment(i==Game.ramp?6:7,center,60.f*mapScale,orientation+(i==Game.ramp?29.f:0.f));
+            if(build) circle(center,18*mapScale,i==Game.ramp?gold:cyan);
             if(i==Game.pipe && Game.pulling()){
                 const float pulse=16.f+8.f*std::sin(Game.time*12);
-                circle(center,pulse,cyan);
+                circle(center,pulse*mapScale,cyan);
             }
         }
     }
-    disc(Goal,24,C(.025,.19,.13));
-    circle(Goal,25,mint); circle(Goal,19,mint);
-    centered(TEXT("EXIT"),{Goal.x-25,Goal.y-11,50,22},cream,1.1f);
+    const Point startMarker=BoardMap::toView(Start),exitMarker=BoardMap::toView(Goal);
+    if(build){
+        circle(startMarker,20*mapScale,C(.31,.47,.46));
+    }
+    disc(exitMarker,24*mapScale,C(.025,.19,.13));
+    circle(exitMarker,25*mapScale,mint); circle(exitMarker,19*mapScale,mint);
+    centered(TEXT("EXIT"),{exitMarker.x-22,exitMarker.y-10,44,20},cream,1.f);
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
@@ -502,19 +534,23 @@ void AShadeHUD::DrawHUD()
         }
     };
     for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0){
-        Point p=stage.pads[preview.pad[k]];
-        disc(p+Point{2,3},21,ink);
-        disc(p,17,C(.14,.11,.09));
-        circle(p,17,Game.lit(k)?gold:edge);
-        towerIcon(k,p,49);
-        if(build && Game.selected==k) circle(p,21,mint);
+        Point p=BoardMap::toView(stage.pads[preview.pad[k]]);
+        disc(p+Point{2,3}*mapScale,21*mapScale,ink);
+        disc(p,17*mapScale,C(.14,.11,.09));
+        circle(p,17*mapScale,Game.lit(k)?gold:edge);
+        towerIcon(k,p,49*mapScale);
+        if(build && Game.selected==k) circle(p,21*mapScale,mint);
     }
     const C hot(.98,.24,.12),silver(.78,.84,.90);
-    const float lift=Game.airHeight();
+    const Point ground=BoardMap::toView(Game.ball);
+    const float lift=Game.airHeight()*mapScale;
     if(!Game.sheltered() || Game.pulling()){
-        disc(Game.ball+Point{2,3},9+lift*.07f,C(.005,.008,.014,.85f));
-        const Point marble=Game.ball-Point{0,lift};
-        const float radius=10+lift*.045f;
+        disc(ground+Point{2,3}*mapScale,9*mapScale+lift*.07f,C(.005,.008,.014,.85f));
+        const Point marble=ground-Point{0,lift};
+        const float radius=10*mapScale+lift*.045f;
+        // The restrained halo keeps the smaller marble easy to find without
+        // changing the actual collision radius.
+        if(!Game.airborne()) circle(ground,10*mapScale+2.0f,C(.56,.75,.76));
         if(!equipment(8,marble,radius*2.28f,0.f,Game.damage()>0?C(1,.56f,.35f):C::White)){
             disc(marble,radius,Game.damage()>0?hot:C(.22,.29,.34));
             disc(marble-Point{1.7f,2.0f},radius*.76f,Game.damage()>0?C(1,.55,.27):silver);
@@ -523,7 +559,7 @@ void AShadeHUD::DrawHUD()
         }
     } else {
         // A brief trace within the pipe rather than drawing through its shell.
-        circle(Game.ball,5,C(.12,.63,.85,.6));
+        circle(ground,5*mapScale,C(.12,.63,.85,.6));
     }
 
     // Stage selection belongs to the board header, not to the equipment trays.
@@ -623,11 +659,11 @@ void AShadeHUD::DrawHUD()
         }
     }
     if(Drag.moving){
-        if(Drag.target>=0) circle(stage.pads[Drag.target],25,mint);
+        if(Drag.target>=0) circle(BoardMap::toView(stage.pads[Drag.target]),25*mapScale,mint);
         else {
-            Point ghost=Drag.cursor;
-            disc(ghost,20,ink); circle(ghost,21,gold);
-            towerIcon(Drag.tower,ghost,53,C(1,1,1,.85f));
+            Point ghost=BoardMap::toView(Drag.cursor);
+            disc(ghost,20*mapScale,ink); circle(ghost,21*mapScale,gold);
+            towerIcon(Drag.tower,ghost,53*mapScale,C(1,1,1,.85f));
         }
     }
 }
