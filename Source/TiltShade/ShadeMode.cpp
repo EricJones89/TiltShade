@@ -210,7 +210,11 @@ void AShadeHUD::DrawHUD()
         WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
         WallArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Wall.png"));
         FloorArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Floors.jpg"));
-        for(UTexture2D* texture:{NeedleArt.Get(),EquipmentArt.Get(),ChapterArt.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
+        SlateArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/SlateBoard.jpg"));
+        MetalArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/WeatheredSteel.jpg"));
+        LighthouseArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseModels.png"));
+        GearArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/GearModels.png"));
+        for(UTexture2D* texture:{GearArt.Get(),LighthouseArt.Get(),SlateArt.Get(),MetalArt.Get(),NeedleArt.Get(),EquipmentArt.Get(),ChapterArt.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
             if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
         }
     }
@@ -455,12 +459,13 @@ void AShadeHUD::DrawHUD()
             line(p+Point{std::cos(a),std::sin(a)}*r,p+Point{std::cos(b),std::sin(b)}*r,c,2);
         }
     };
-    const C road[]={C(.048,.055,.056),C(.032,.067,.079),C(.08,.055,.04),
-        C(.052,.063,.074),C(.024,.031,.06),C(.062,.031,.055)};
+    // Subtle district hues, all on the same dark slate grid as the reference.
+    const C road[]={C(.86,.94,1),C(.77,.96,1),C(.98,.88,.76),
+        C(.82,.91,.99),C(.79,.83,1),C(.96,.82,.81)};
     const C trim[]={C(.55,.42,.26),C(.32,.62,.68),C(.80,.46,.19),
         C(.43,.56,.68),C(.39,.41,.68),C(.68,.34,.47)};
     const int chapter=FMath::Clamp(Game.level/10,0,5);
-    const C edge=trim[chapter], cream(1,.9,.72),panel(.027,.034,.041);
+    const C edge=trim[chapter], cream(1,.91,.75),panel(.018,.023,.027);
     auto centered=[&](FString t,Box b,C color,float maxSize=1.5f){
         float tw=0,th=0;
         UFont* font=MenuFont();
@@ -471,28 +476,60 @@ void AShadeHUD::DrawHUD()
         SharpText(Canvas,t,font,color,ox+(b.x+b.w*.5f)*s-tw*zoom*.5f,
                  oy+(b.y+b.h*.5f)*s-th*zoom*.5f,zoom,color.R>.15f);
     };
-    const C muted(.63,.69,.73),surface(.038,.054,.071),steel(.17,.23,.29);
+    const C muted(.69,.73,.72),surface(.024,.030,.034),steel(.28,.25,.22);
+    // Rounded metal plaques are rendered with small pixel-snapped strips,
+    // not a stretched UI screenshot; the original hit rectangles stay exact.
+    auto rounded=[&](Box b,float r,C color){
+        r=std::min(r,std::min(b.w,b.h)*.5f);
+        box({b.x,b.y+r,b.w,b.h-2*r},color);
+        for(float row=0;row<r;row+=1.f){
+            const float dy=r-row-.5f;
+            const float inset=r-std::sqrt(std::max(0.f,r*r-dy*dy));
+            box({b.x+inset,b.y+row,b.w-2*inset,1},color);
+            box({b.x+inset,b.y+b.h-row-1,b.w-2*inset,1},color);
+        }
+    };
+    auto textureBox=[&](UTexture2D* texture,Box b,C tint,float u=0,float v=0,float uw=1,float vh=1){
+        if(!texture || b.w<=0 || b.h<=0) return;
+        DrawTexture(texture,ox+b.x*s,oy+b.y*s,b.w*s,b.h*s,u,v,uw,vh,tint,BLEND_Translucent);
+    };
+    auto plate=[&](Box b,float radius=10.f,bool active=false){
+        rounded({b.x+2,b.y+3,b.w,b.h},radius,C(.004,.004,.005,.82));
+        rounded(b,radius,active?mint:C(.65,.57,.45));
+        rounded({b.x+1,b.y+1,b.w-2,b.h-2},std::max(1.f,radius-1),C(.25,.20,.15));
+        rounded({b.x+5,b.y+5,b.w-10,b.h-10},std::max(1.f,radius-5),panel);
+        if(MetalArt){
+            textureBox(MetalArt.Get(),{b.x+radius,b.y+1,b.w-2*radius,4},C(1,.97,.88),0,.22f,1,.08f);
+            textureBox(MetalArt.Get(),{b.x+radius,b.y+b.h-5,b.w-2*radius,4},C(.73,.65,.53),0,.68f,1,.08f);
+            textureBox(MetalArt.Get(),{b.x+1,b.y+radius,4,b.h-2*radius},C(.96,.88,.76),.15f,0,.08f,1);
+            textureBox(MetalArt.Get(),{b.x+b.w-5,b.y+radius,4,b.h-2*radius},C(.75,.64,.49),.76f,0,.08f,1);
+        }
+        if(active) rounded({b.x+1,b.y+1,b.w-2,b.h-2},std::max(1.f,radius-1),mint);
+        if(active) rounded({b.x+4,b.y+4,b.w-8,b.h-8},std::max(1.f,radius-4),surface);
+    };
     auto card=[&](Box b,bool active=false,bool enabled=true){
-        // Nearly flat steel panels with a single border and selective accent.
-        box(b,active?gold:steel);
-        box({b.x+1,b.y+1,b.w-2,b.h-2},enabled?surface:panel);
-        if(active) box({b.x+1,b.y+1,3,b.h-2},gold);
+        rounded(b,7,active?mint:C(.23,.19,.16));
+        rounded({b.x+1,b.y+1,b.w-2,b.h-2},6,C(.008,.009,.010));
+        rounded({b.x+3,b.y+3,b.w-6,b.h-6},4,enabled?surface:panel);
+        if(active) box({b.x+7,b.y+3,b.w-14,1},C(.55,1,.76));
+        else box({b.x+7,b.y+2,b.w-14,1},C(.40,.32,.25));
     };
     auto button=[&](Box b,FString t,C color,bool enabled=true,bool primary=false){
         card(b,false,enabled);
         if(primary && enabled){
-            box({b.x+2,b.y+2,b.w-4,b.h-4},color);
-            box({b.x+3,b.y+3,b.w-6,1},C(1,1,1,.40f));
+            rounded({b.x+3,b.y+3,b.w-6,b.h-6},5,C(.37,.80,.52));
+            rounded({b.x+4,b.y+4,b.w-8,b.h-9},4,color);
+            box({b.x+9,b.y+4,b.w-18,1},C(.80,1,.85));
         }
-        centered(t,b,primary && enabled?ink:enabled?cream:muted,1.65f);
+        centered(t,b,primary && enabled?ink:enabled?cream:muted,1.8f);
     };
     auto header=[&](Box b,FString title,C color){
-        box(b,panel);
-        box({b.x,b.y+b.h-2,b.w,2},steel);
-        centered(title,b,color,1.35f);
+        rounded(b,5,C(.020,.024,.026));
+        box({b.x+5,b.y+b.h-2,b.w-10,1},C(.44,.35,.26));
+        centered(title,b,color,1.55f);
     };
     auto chip=[&](Box b,FString value,bool emphasized){
-        box(b,emphasized?C(.09,.23,.21):C(.060,.079,.098));
+        rounded(b,3,emphasized?C(.08,.19,.13):C(.045,.050,.052));
         centered(value,b,emphasized?mint:muted,1.12f);
     };
     auto disc=[&](Point p,float r,C color){
@@ -502,33 +539,46 @@ void AShadeHUD::DrawHUD()
         }
     };
     DrawRect(ink,0,0,Canvas->SizeX,Canvas->SizeY);
-    if(ChapterArt){
-        // Six padded, equally sized tiles: two columns, three rows.
+    // Full-bleed night street behind the physical puzzle board, matching
+    // the photographed industrial-tabletop feel of the visual reference.
+    if(TitleStreet && TitleStreet->GetSizeX()>0 && TitleStreet->GetSizeY()>0){
+        const float cover=FMath::Max(float(Canvas->SizeX)/TitleStreet->GetSizeX(),
+                                      float(Canvas->SizeY)/TitleStreet->GetSizeY());
+        const float tw=TitleStreet->GetSizeX()*cover,th=TitleStreet->GetSizeY()*cover;
+        DrawTexture(TitleStreet.Get(),(Canvas->SizeX-tw)*.5f,(Canvas->SizeY-th)*.5f,tw,th,0,0,1,1);
+        DrawRect(C(.001,.003,.005,.18f),0,0,Canvas->SizeX,Canvas->SizeY);
+    } else if(ChapterArt){
         const float u=(chapter%2)*.5f,v=(chapter/2)*(1.f/3.f);
         const float du=1.f/ChapterArt->GetSizeX(),dv=1.f/ChapterArt->GetSizeY();
-        DrawTexture(ChapterArt.Get(),ox-100*s,oy-72*s,1000*s,544*s,u+du,v+dv,.5f-2*du,1.f/3.f-2*dv);
-        box({-176,-48,1152,448},C(.008,.010,.014,.22f));
+        DrawTexture(ChapterArt.Get(),ox-160*s,oy-75*s,1120*s,555*s,u+du,v+dv,.5f-2*du,1.f/3.f-2*dv);
     } else if(Street){
-        DrawTexture(Street.Get(),ox-100*s,oy-200*s,1000*s,670*s,0,0,1,1,C::White);
-        box({-176,-48,1152,448},C(edge.R*.35f,edge.G*.35f,edge.B*.35f,.15f));
-        box({-176,-48,1152,448},C(.008,.01,.015,.28));
+        DrawTexture(Street.Get(),ox-160*s,oy-200*s,1120*s,670*s,0,0,1,1,C::White);
     }
-    box({-5,-5,810,5},edge); box({-5,400,810,5},edge);
-    box({-5,0,5,400},edge); box({800,0,5,400},edge);
-    if(FloorArt){
-        // Chapter-specific flat floor surfaces: no decorative props within
-        // the navigable area that could be mistaken for collision objects.
+    plate({-8,-8,816,416},12);
+    box({0,0,800,400},C(.025,.045,.058));
+    if(SlateArt){
+        // One baked 12×6 material draw, rather than 72 per-frame texture
+        // uploads, keeps the reference-style slate grid mobile-friendly.
+        DrawTexture(SlateArt.Get(),ox,oy,800*s,400*s,0,0,1,1,road[chapter],
+            BLEND_Translucent,1.f,false,(Game.level%2)?180.f:0.f,FVector2D(.5,.5));
+    } else if(FloorArt){
         const float u=(chapter%2)*.5f,v=(chapter/2)*(1.f/3.f);
-        const float du=3.f/FloorArt->GetSizeX(),dv=3.f/FloorArt->GetSizeY();
-        DrawTexture(FloorArt.Get(),ox,oy,800*s,400*s,u+du,v+dv,.5f-2*du,1.f/3.f-2*dv,
-            C::White,BLEND_Translucent,1.f,false,(Game.level%2)?180.f:0.f,FVector2D(.5,.5));
-        box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,.24f));
-    } else box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,ChapterArt ? .61f : Street ? .80f : 1.f));
-    // Chapter-specific perimeter treatment, preserving all collision geometry.
-    for(int x=5;x<795;x+=25){
-        if(chapter==0 || chapter==2 || chapter==5) box({float(x),-4,10,3},edge);
-        else if(chapter==1 || chapter==3) box({float(x),402,16,2},edge);
-        else box({float(x),-3,3,3},cream);
+        textureBox(FloorArt.Get(),{0,0,800,400},C(.75,.85,.92),u+.002f,v+.002f,.496f,1.f/3.f-.004f);
+        constexpr float tile=800.f/12;
+        for(int row=1;row<6;row++) box({0,row*tile,800,1.2f},C(.004,.009,.012,.86));
+        for(int col=1;col<12;col++) box({col*tile,0,1.2f,400},C(.004,.009,.012,.86));
+    }
+    // Inset board shadow and satin metal rim stay outside all collision areas.
+    box({0,0,800,4},C(.002,.004,.006,.62));
+    box({0,396,800,4},C(.002,.004,.006,.52));
+    box({0,0,4,400},C(.002,.004,.006,.50));
+    box({796,0,4,400},C(.002,.004,.006,.50));
+    plate({-164,-53,158,48},8);
+    plate({-4,-53,808,48},8);
+    plate({806,-53,158,48},8);
+    for(Point bolt: {Point{-4,-4},Point{804,-4},Point{-4,404},Point{804,404}}){
+        disc(bolt,2.7f,C(.11,.08,.055));circle(bolt,2.7f,C(.62,.49,.32));
+        line(bolt-Point{1,0},bolt+Point{1,0},C(.73,.62,.42),.7f);
     }
     constexpr float mapScale=BoardMap::Scale;
     Maze preview=Game;
@@ -537,11 +587,17 @@ void AShadeHUD::DrawHUD()
         preview.pad[Drag.tower]=Drag.target;
     }
     for(int i=0;i<stage.padCount();i++){
-        Point p=BoardMap::toView(stage.pads[i]);
-        disc(p,17*mapScale,C(.035,.027,.022)); circle(p,17*mapScale,edge);
-        circle(p,13*mapScale,C(.17,.16,.13)); 
-        for(int b=0;b<4;b++){
-            float a=b*Pi/2; disc(p+Point{std::cos(a),std::sin(a)}*(15*mapScale),1.6f*mapScale,cream);
+        const Point p=BoardMap::toView(stage.pads[i]);
+        bool occupied=false;
+        for(int k=0;k<stage.count;k++) occupied|=preview.pad[k]==i;
+        if(!occupied){
+            circle(p,16*mapScale,C(.16,.40,.27));
+            circle(p,14*mapScale,mint);
+            circle(p,12*mapScale,C(.31,.57,.43));
+        } else {
+            disc(p+Point{1.8f,2.5f},18*mapScale,C(.004,.006,.007));
+            disc(p,15*mapScale,C(.18,.12,.06));
+            circle(p,15*mapScale,C(.57,.41,.22));
         }
     }
     // Canvas lines ignore alpha. Use a single translucent, vertex-colored
@@ -562,9 +618,9 @@ void AShadeHUD::DrawHUD()
         TArray<FCanvasUVTri> mesh;
         mesh.Reserve(rayCount*3*beams);
         const bool needle=Game.type(k)==Tower::Needle;
-        const C light=needle?C(1.f,.84f,.46f,.42f):C(1.f,.63f,.20f,.32f);
+        const C light=needle?C(1.f,.87f,.48f,.53f):C(1.f,.76f,.28f,.48f);
         auto tint=[&](float distance){
-            return C(light.R,light.G,light.B,FMath::Lerp(needle?.52f:.36f,needle?.14f:.09f,FMath::Clamp(distance/maxRange,0.f,1.f)));
+            return C(light.R,light.G,light.B,FMath::Lerp(needle?.58f:.48f,needle?.19f:.14f,FMath::Clamp(distance/maxRange,0.f,1.f)));
         };
         auto boundedReach=[&](Point dir){
             float limit=preview.reach(k,dir);
@@ -599,40 +655,54 @@ void AShadeHUD::DrawHUD()
             Canvas->DrawItem(item);
         } else Canvas->K2_DrawTriangle(nullptr,mesh);
     }
-    // Batch shadow silhouettes first so adjoining wall sections read as
-    // continuous structures, not a row of separately shadowed tiles.
-    for(Box worldWall:Levels[Game.level].walls) if(worldWall.w && worldWall.h){
-        const Box shadow=BoardMap::toView(worldWall);
-        box({shadow.x+2.5f,shadow.y+3.f,shadow.w,shadow.h},C(.002,.004,.006,.58f));
+    // Draw continuous welded walls in layers, keeping the visible solid
+    // footprint identical to collision. Cast shadows are strictly cosmetic.
+    for(Box worldWall:stage.walls) if(worldWall.w && worldWall.h){
+        const Box w=BoardMap::toView(worldWall);
+        box({w.x+2.7f,w.y+4.f,w.w,w.h},C(.002,.003,.004,.83));
+        box({w.x+1.5f,w.y+2.2f,w.w,w.h},C(.007,.009,.012,.56));
     }
-    for(Box worldWall:Levels[Game.level].walls) if(worldWall.w && worldWall.h){
-        const Box wall=BoardMap::toView(worldWall);
-        const bool horizontal=wall.w>=wall.h;
-        const Point center{wall.x+wall.w*.5f,wall.y+wall.h*.5f};
-        // A crisp silhouette and low cast shadow stay just outside the real
-        // collision footprint. The art is rotated, not stretched sideways.
-        box(wall,C(.072,.092,.112));
-        if(WallArt){
-            const float length=horizontal?wall.w:wall.h,thickness=horizontal?wall.h:wall.w;
+    for(Box worldWall:stage.walls) if(worldWall.w && worldWall.h){
+        const Box w=BoardMap::toView(worldWall);
+        box(w,C(.26,.19,.13));
+        if(MetalArt){
+            // Sample a small varied grain window, avoiding stretched stripes.
+            const float u=std::fmod(worldWall.x*.0009f+worldWall.y*.0006f,.6f);
+            const float v=std::fmod(worldWall.y*.0011f+worldWall.x*.0004f,.6f);
+            textureBox(MetalArt.Get(),w,C(.94,.88,.81),u,v,w.w>=w.h?.38f:.09f,w.w>=w.h?.09f:.38f);
+        } else if(WallArt){
+            const bool horizontal=w.w>=w.h;
+            const Point center{w.x+w.w*.5f,w.y+w.h*.5f};
+            const float length=horizontal?w.w:w.h,thickness=horizontal?w.h:w.w;
             DrawTexture(WallArt.Get(),ox+(center.x-length*.5f)*s,oy+(center.y-thickness*.5f)*s,
-                length*s,thickness*s,0,0,1,1,C::White,BLEND_Translucent,1.f,false,horizontal?0.f:90.f,FVector2D(.5,.5));
+                length*s,thickness*s,0,0,1,1,C(1,.94,.86),BLEND_Translucent,1.f,false,horizontal?0.f:90.f,FVector2D(.5,.5));
+        } else box({w.x+1,w.y+1,w.w-2,w.h-2},C(.48,.46,.43));
+    }
+    // Bright upper face and dark oxidized side; joints share the silhouette
+    // pass above and have no black seams dividing adjacent wall pieces.
+    for(Box worldWall:stage.walls) if(worldWall.w && worldWall.h){
+        const Box w=BoardMap::toView(worldWall);
+        const C rim(.81,.76,.67),iron(.23,.15,.10);
+        if(w.w>=w.h){
+            box({w.x,w.y,w.w,1.35f},rim);
+            box({w.x,w.y+w.h-2.3f,w.w,2.3f},iron);
+            box({w.x,w.y+w.h-3.1f,w.w,.7f},C(.45,.31,.20));
         } else {
-            box({wall.x+1,wall.y+1,std::max(0.f,wall.w-2),std::max(0.f,wall.h-2)},C(.29,.34,.39));
-        }
-        // One thin continuous rim, consistent on all backgrounds. No
-        // overhanging masonry or hazard stripes that obscure the path.
-        const C rim(.53f+.16f*edge.R,.58f+.15f*edge.G,.61f+.14f*edge.B);
-        if(horizontal){
-            box({wall.x,wall.y,wall.w,1.f},rim);
-            box({wall.x,wall.y+wall.h-1,wall.w,1.f},C(.035,.055,.072));
-        } else {
-            box({wall.x,wall.y,1.f,wall.h},rim);
-            box({wall.x+wall.w-1,wall.y,1.f,wall.h},C(.035,.055,.072));
+            box({w.x,w.y,1.35f,w.h},rim);
+            box({w.x+w.w-2.3f,w.y,2.3f,w.h},iron);
+            box({w.x+w.w-3.1f,w.y,.7f,w.h},C(.45,.31,.20));
         }
     }
     bool build=Game.phase==Phase::Build;
     C cyan(.08,.65,1);
     auto equipment=[&](int index,Point center,float size,float degrees,C tint=C::White){
+        if(GearArt && (index==6 || index==7)){
+            const float insetU=1.f/GearArt->GetSizeX(),insetV=1.f/GearArt->GetSizeY();
+            DrawTexture(GearArt.Get(),ox+(center.x-size*.5f)*s,oy+(center.y-size*.5f)*s,
+                size*s,size*s,(index-6)*.5f+insetU,insetV,.5f-2*insetU,1-2*insetV,
+                tint,BLEND_Translucent,1.f,false,degrees,FVector2D(.5,.5));
+            return true;
+        }
         if(!EquipmentArt) return false;
         const float cell=1.f/3.f,insetU=1.f/EquipmentArt->GetSizeX(),insetV=1.f/EquipmentArt->GetSizeY();
         DrawTexture(EquipmentArt.Get(),ox+(center.x-size*.5f)*s,oy+(center.y-size*.5f)*s,
@@ -669,8 +739,8 @@ void AShadeHUD::DrawHUD()
     auto placedAddon=[&](const Crossing& site,bool jump){
         const Point center=BoardMap::toView(site.center()),axis=site.axis();
         const float orientation=std::atan2(axis.y,axis.x)*180.f/Pi;
-        crossingArt(center,axis,jump,mapScale);
-        equipment(jump?6:7,center,66.f*mapScale,orientation+(jump?29.f:0.f));
+        if(!equipment(jump?6:7,center,78.f*mapScale,orientation+(jump && !GearArt?29.f:0.f)))
+            crossingArt(center,axis,jump,mapScale);
         if(!jump && Game.pulling()){
             const float pulse=16.f+8.f*std::sin(Game.time*12);
             circle(center,pulse*mapScale,cyan);
@@ -682,9 +752,13 @@ void AShadeHUD::DrawHUD()
     if(build){
         circle(startMarker,20*mapScale,C(.31,.47,.46));
     }
-    disc(exitMarker,24*mapScale,C(.025,.19,.13));
-    circle(exitMarker,25*mapScale,mint); circle(exitMarker,19*mapScale,mint);
-    centered(TEXT("EXIT"),{exitMarker.x-22,exitMarker.y-10,44,20},cream,1.f);
+    disc(exitMarker,26*mapScale,C(.021,.13,.08));
+    disc(exitMarker,23*mapScale,C(.18,.60,.36));
+    disc(exitMarker+Point{0,2}*mapScale,18*mapScale,C(.008,.019,.014));
+    circle(exitMarker,26*mapScale,C(.29,.65,.42));
+    circle(exitMarker,24*mapScale,C(.61,1,.73));
+    circle(exitMarker,21*mapScale,mint);
+    centered(TEXT("EXIT"),{exitMarker.x-20,exitMarker.y-8,40,16},cream,.85f);
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe"),TEXT("Needle")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St"),TEXT("N")};
@@ -693,8 +767,16 @@ void AShadeHUD::DrawHUD()
         const float heading=(type==Tower::Beacon || type==Tower::Strobe)?0.f:Game.angle(k)*180.f/Pi;
         C artTint=tint;
         if(!Game.lit(k)) artTint=C(tint.R*.52f,tint.G*.52f,tint.B*.52f,tint.A);
-        // Inventory keeps the original animated coverage GIF/atlas preview;
-        // the level and dragged object use the physical equipment sprite.
+        // Upright miniature tower bodies remain vertical on the slate board.
+        // Physics and the visible clipped beam still use their exact heading.
+        if(LighthouseArt && !inventory){
+            const int cell=int(type);
+            const float u=(cell%4)*.25f,v=(cell/4)*.5f;
+            const float visual=std::min(size*2.12f,std::max(size*1.15f,(p.y+4)/.83f));
+            DrawTexture(LighthouseArt.Get(),ox+(p.x-visual*.5f)*s,oy+(p.y-visual*.83f)*s,
+                visual*s,visual*s,u,v,.25f,.5f,artTint,BLEND_Translucent);
+            return;
+        }
         if(!inventory && type==Tower::Needle && NeedleArt){
             DrawTexture(NeedleArt.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
                 size*s,size*s,0,0,1,1,artTint,BLEND_Translucent,1.f,false,heading,FVector2D(.5,.5));
@@ -706,6 +788,14 @@ void AShadeHUD::DrawHUD()
             DrawTexture(LighthouseIcons.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
                 size*s,size*s,(frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,
                 tint,BLEND_Translucent,1.f,false,Game.iconRotation(k),FVector2D(.5,.5));
+            // Keep the animated GIF behaviour preview visible around the
+            // physical model; the inventory is not a static icon.
+            if(inventory && LighthouseArt){
+                const int cell=int(type);
+                const float visual=size*.90f;
+                DrawTexture(LighthouseArt.Get(),ox+(p.x-visual*.5f)*s,oy+(p.y-visual*.60f)*s,
+                    visual*s,visual*s,(cell%4)*.25f,(cell/4)*.5f,.25f,.5f,artTint,BLEND_Translucent);
+            }
         } else if(type==Tower::Needle || !equipment(int(type),p,size,heading,artTint)) {
             disc(p,size*.40f,slate);
             circle(p,size*.40f,edge);
@@ -767,7 +857,11 @@ void AShadeHUD::DrawHUD()
         button(LandscapeLayout::Previous,TEXT("<"),edge);
         button(LandscapeLayout::Next,TEXT(">"),edge);
     }
-    header(LandscapeLayout::Chapter,FString(CampaignChapters[chapter]),gold);
+    rounded(LandscapeLayout::Chapter,5,panel);
+    centered(TEXT("TILTSHADE"),{LandscapeLayout::Chapter.x+2,LandscapeLayout::Chapter.y+1,
+        LandscapeLayout::Chapter.w-4,25},cream,1.75f);
+    centered(FString(CampaignChapters[chapter]),{LandscapeLayout::Chapter.x+2,
+        LandscapeLayout::Chapter.y+25,LandscapeLayout::Chapter.w-4,15},gold,1.f);
     const int stars=Stock.hasCleared(Game.level)?std::max(1,Stock.records[Game.level].stars()):0;
     header(Game.phase==Phase::Run?Box{290,-48,434,42}:LandscapeLayout::Stage,
         FString::Printf(TEXT("%02d / 60   %s%s"),Game.level+1,UTF8_TO_TCHAR(stage.name),
@@ -779,8 +873,8 @@ void AShadeHUD::DrawHUD()
         header(LandscapeLayout::SuppliesHeader,TEXT("OPTIONAL GEAR"),cream);
         // One continuous background per rail; the individual controls read
         // as a collection instead of separate decorative frames.
-        box({-160,0,150,400},panel);
-        box({810,0,150,400},panel);
+        plate({-164,-4,158,408},10);
+        plate({806,-4,158,408},10);
         for(int i=0;i<stage.count;i++){
             const Box b=LandscapeLayout::tower(stage.count,i);
             const bool placed=Game.pad[i]>=0;
@@ -842,8 +936,8 @@ void AShadeHUD::DrawHUD()
         const bool won=Game.phase==Phase::Won,paused=Game.phase==Phase::Paused,lost=Game.phase==Phase::Lost;
         header(LandscapeLayout::LightsHeader,TEXT("STATUS"),muted);
         if(won || lost) header(LandscapeLayout::SuppliesHeader,TEXT("RESULT"),cream);
-        box({-160,0,150,400},panel);
-        box({810,0,150,400},panel);
+        plate({-164,-4,158,408},10);
+        plate({806,-4,158,408},10);
         card({-160,4,150,112},false);
         centered(TEXT("HEALTH"),{-160,8,150,27},cream,1.2f);
         centered(FString::Printf(TEXT("%d HP"),Game.health>0?std::max(1,int(Game.health)):0),{-160,35,150,45},Game.health<35?hot:mint,2.0f);
@@ -893,7 +987,7 @@ void AShadeHUD::DrawHUD()
             }
         }
         const C ghostTint=GearDrag.valid?C(1,1,1,.70f):C(1,.34f,.30f,.70f);
-        if(!equipment(GearDrag.jump?6:7,center,75.f*mapScale,heading+(GearDrag.jump?29.f:0.f),ghostTint))
+        if(!equipment(GearDrag.jump?6:7,center,75.f*mapScale,heading+(GearDrag.jump && !GearArt?29.f:0.f),ghostTint))
             crossingArt(center,axis,GearDrag.jump,mapScale);
         circle(center,25*mapScale,mark);
     }

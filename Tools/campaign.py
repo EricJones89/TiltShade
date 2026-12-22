@@ -310,5 +310,7 @@ def main():
     if len(selected)==60:
         from needle_design import main as needle_pass
         needle_pass(output)
+        from maze_refine import main as refine_pass
+        refine_pass(output)
 
 if __name__=='__main__': main()

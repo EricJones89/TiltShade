@@ -41,6 +41,14 @@ private:
     TObjectPtr<UTexture2D> WallArt;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FloorArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> SlateArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> MetalArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> LighthouseArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> GearArt;
     bool ShowingTitle=true,ShowingChapters=false;
     bool TriedStreet=false,LoadedBoardArt=false;
     void DrawTitleScreen();
