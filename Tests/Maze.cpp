@@ -55,14 +55,17 @@ int main(){
     m.reset(true);
     assert(m.phase==Phase::Build);
     m.place(0); m.place(1); m.place(2);
-    assert(!m.ready());
-    m.cycle(0); m.cycle(1);
-    assert(m.ready());
-    m.cycle(0);
-    assert(m.ramp==1 && m.pipe==0);
-    m.cycle(0); assert(!m.ready());
-    m.cycle(2); m.reset(true);
-    m.cycle(1); assert(m.ramp==1);
+    assert(m.ready() && m.remaining()==0);
+    Supplies stock;
+    stock.finish(true,true);
+    assert(stock.ramps==3 && stock.pipes==2 && !stock.nextRamp);
+    stock.finish(false,false);
+    assert(stock.ramps==3 && stock.pipes==3 && stock.nextRamp);
+    m.equip(1,true,{0,0,true}); assert(m.ramp==-1);
+    m.equip(1,true,stock); m.equip(2,false,stock);
+    m.equip(2,false,stock); assert(m.pipe==-1);
+    m.reset(true);
+    m.equip(0,true,stock); assert(m.ramp==1);
     m.ball={350,50}; assert(m.damage()>0);
     m.ball={520,50}; assert(m.damage()==0);
     m.ball={350,50}; m.health=.05f;
@@ -92,8 +95,8 @@ int main(){
         Maze setup;
         setup.level=i;
         auto& route=routes[i].points;
-        setup.cycle(routes[i].ramp);
-        setup.cycle(routes[i].pipe);
+        setup.equip(routes[i].ramp,true,stock);
+        setup.equip(routes[i].pipe,false,stock);
         auto& board=setup.board();
         for(int j=0;j<board.count+4;j++){
             Point p=board.pads[j];
@@ -119,32 +122,37 @@ int main(){
             check.reset(true);
             assert(check.ramp==setup.ramp && check.pipe==setup.pipe);
         }
-        float best=0;
-        do {
-            for(int attempt=0;attempt<32 && best<30;attempt++){
-                Maze run=setup;
-                for(int k=0;k<board.count;k++){
-                    int taps=run.type(k)==Tower::Floodlight?attempt/8:attempt;
-                    for(int j=0;j<taps;j++) run.place(run.pad[k]);
-                }
-                run.reset(true);
-                bool jumped=false, tunneled=false;
-                for(Point target:route){
-                    if(!target.x) break;
-                    for(int n=0;n<360 && run.phase==Phase::Run;n++){
-                        Point d=target-run.ball;
-                        Point force=d*.05f-run.velocity*.009f;
-                        run.step(force*(1/std::max(1.f,force.length())),1.f/120);
-                        jumped|=run.airborne();
-                        tunneled|=run.sheltered();
-                        if(run.sheltered()) assert(run.damage()==0);
-                        if(d.length()<4 && run.velocity.length()<12) break;
+        for(bool supplied:{true,false}){
+            Maze initial=setup;
+            if(!supplied) setup.ramp=setup.pipe=-1;
+            float best=0;
+            do {
+                for(int attempt=0;attempt<32 && best<30;attempt++){
+                    Maze run=setup;
+                    for(int k=0;k<board.count;k++){
+                        int taps=run.type(k)==Tower::Floodlight?attempt/8:attempt;
+                        for(int j=0;j<taps;j++) run.place(run.pad[k]);
                     }
+                    run.reset(true);
+                    bool jumped=false, tunneled=false;
+                    for(Point target:route){
+                        if(!target.x) break;
+                        for(int n=0;n<360 && run.phase==Phase::Run;n++){
+                            Point d=target-run.ball;
+                            Point force=d*.05f-run.velocity*.009f;
+                            run.step(force*(1/std::max(1.f,force.length())),1.f/120);
+                            jumped|=run.airborne();
+                            tunneled|=run.sheltered();
+                            if(run.sheltered()) assert(run.damage()==0);
+                            if(d.length()<4 && run.velocity.length()<12) break;
+                        }
+                    }
+                    if(run.phase==Phase::Won && jumped==supplied && tunneled==supplied && run.usedRamp==supplied && run.usedPipe==supplied) best=std::max(best,run.health);
                 }
-                if(run.phase==Phase::Won && jumped && tunneled) best=std::max(best,run.health);
-            }
-        } while(best<20 && std::next_permutation(setup.pad,setup.pad+board.count));
-        printf("%d %s %.1f HP\n",i+1,board.name,best);
-        assert(best>0);
+            } while(best<20 && std::next_permutation(setup.pad,setup.pad+board.count));
+            printf("%d %s %s %.1f HP\n",i+1,board.name,supplied?"equipped":"empty",best);
+            assert(best>0);
+            setup=initial;
+        }
     }
 }

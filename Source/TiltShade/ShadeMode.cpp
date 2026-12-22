@@ -1,4 +1,5 @@
 #include "ShadeMode.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
@@ -17,6 +18,24 @@ AShadeMode::AShadeMode()
 }
 
 namespace { constexpr Shade::Box PlayButton{-125,91,250,76}; }
+
+void AShadeHUD::LoadStock()
+{
+    TArray<uint8> bytes;
+    if(UGameplayStatics::LoadDataFromSlot(bytes,TEXT("TiltShadeSupplies"),0)
+        && bytes.Num()==6 && bytes[0]==1 && bytes[5]<=1){
+        int ramps=bytes[1]+256*bytes[2], pipes=bytes[3]+256*bytes[4];
+        if(ramps<=999 && pipes<=999) Stock={ramps,pipes,bytes[5]!=0};
+    }
+    ChooseRamp=Stock.ramps>0;
+}
+
+void AShadeHUD::SaveStock()
+{
+    TArray<uint8> bytes={1,uint8(Stock.ramps),uint8(Stock.ramps>>8),
+        uint8(Stock.pipes),uint8(Stock.pipes>>8),uint8(Stock.nextRamp)};
+    SaveFailed=!UGameplayStatics::SaveDataToSlot(bytes,TEXT("TiltShadeSupplies"),0);
+}
 
 void AShadeHUD::DrawTitleScreen()
 {
@@ -61,6 +80,7 @@ void AShadeHUD::DrawHUD()
     pc.bShowMouseCursor=true;
     if(!TriedStreet){
         TriedStreet=true;
+        LoadStock();
         TitleStreet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Title.png"));
         LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
@@ -112,7 +132,17 @@ void AShadeHUD::DrawHUD()
                 float distance=(tap-Game.board().sites[i].center()).length();
                 if(distance<nearest) { nearest=distance; site=i; }
             }
-            if(site>=0) Game.cycle(site);
+            if(tap.y>=-139 && tap.y<=-84 && tap.x>=405 && tap.x<805)
+                ChooseRamp=tap.x<605;
+            if(site>=0){
+                if(site==Game.ramp) Game.ramp=-1;
+                else if(site==Game.pipe) Game.pipe=-1;
+                else {
+                    Game.equip(site,ChooseRamp,Stock);
+                    if(Game.ramp>=0 && Game.pipe<0 && Stock.pipes) ChooseRamp=false;
+                    else if(Game.pipe>=0 && Game.ramp<0 && Stock.ramps) ChooseRamp=true;
+                }
+            }
             else if(pad>=0){
                 for(int k=0;k<Game.board().count;k++)
                     if(Game.pad[k]==pad) Drag.begin(Game,k,tap,false);
@@ -157,7 +187,15 @@ void AShadeHUD::DrawHUD()
     input=input*(1/std::max(1.f,input.length()));
     float dt=FMath::Min(.1f,GetWorld()->GetDeltaSeconds());
     int count=FMath::Max(1,FMath::CeilToInt(dt*120));
+    const bool wasRunning=Game.phase==Phase::Run;
     for(int i=0;i<count;i++) Game.step(input,dt/count);
+    if(wasRunning && Game.phase==Phase::Won){
+        Stock.finish(Game.usedRamp,Game.usedPipe);
+        if(!Stock.ramps) Game.ramp=-1;
+        if(!Stock.pipes) Game.pipe=-1;
+        ChooseRamp=Stock.ramps>0;
+        SaveStock();
+    }
 
     using C=FLinearColor;
     C ink(.005,.012,.028),sea(.013,.035,.07),mint(.15,1,.76),gold(1,.58,.12),slate(.09,.18,.28);
@@ -215,6 +253,8 @@ void AShadeHUD::DrawHUD()
         Point center=stage.sites[i].center(), axis=stage.sites[i].axis();
         Point side{-axis.y,axis.x};
         if(i!=Game.ramp && i!=Game.pipe){
+            line(center-axis*25,center+axis*25,slate,25);
+            line(center-axis*25,center+axis*25,ink,19);
             if(build){
                 box({center.x-14,center.y-14,28,28},ink);
                 line(center-axis*9,center+axis*9,mint,3);
@@ -252,9 +292,18 @@ void AShadeHUD::DrawHUD()
     if(build){
         label(FString::Printf(TEXT("<    %02d / 60    >"),Game.level+1),23,-188,mint);
         label(FString(UTF8_TO_TCHAR(stage.name)),225,-188,gold);
-        label(Game.ramp<0?TEXT("Tap + to place a ramp"):
-              Game.pipe<0?TEXT("Tap another + for a pipe"):
-              TEXT("Drag lights to rings. Tap to turn"),445,-188,C::White);
+        label(TEXT("Tap + to equip. Tap R/P to undo"),445,-188,C::White);
+        box({0,-139,800,55},ink);
+        label(FString::Printf(TEXT("Lights   %d / %d placed"),stage.count-Game.remaining(),stage.count),14,-123,mint);
+        for(int j=0;j<2;j++){
+            bool jump=j==0;
+            int units=jump?Stock.ramps:Stock.pipes;
+            bool equipped=(jump?Game.ramp:Game.pipe)>=0;
+            float left=405.f+200*j;
+            box({left,-136,192,49},ChooseRamp==jump?slate:ink);
+            label(FString::Printf(TEXT("%s  x%d%s"),jump?TEXT("Ramp"):TEXT("Pipe"),units,
+                equipped?TEXT("  ON"):TEXT("")),left+9,-123,units?(jump?gold:cyan):C::White);
+        }
 
         // Keep full-width touch targets even when six towers share the tray.
         for(int i=0;i<stage.count;i++){
@@ -269,6 +318,7 @@ void AShadeHUD::DrawHUD()
                     (frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,C::White,
                     BLEND_Translucent,1.f,false,iconDegrees,FVector2D(.5,.5));
             }
+            label(Game.pad[i]>=0?TEXT("0"):TEXT("1"),left+5,414,selected?ink:C::White);
             FString name=names[int(Game.type(i))];
             float w=0,h=0;
             GetTextSize(name,w,h,nullptr,1.f);
@@ -276,7 +326,7 @@ void AShadeHUD::DrawHUD()
             DrawText(name,selected?ink:C::White,ox+center*s-w*scale*.5f,
                      oy+(LighthouseIcons?455:437)*s-h*scale*.5f,nullptr,scale);
         }
-        label(Game.ready()?TEXT("PLAY  >"):TEXT("Finish setup"),620,425,gold);
+        label(Game.ready()?FString(TEXT("PLAY  >")):FString::Printf(TEXT("%d lights left"),Game.remaining()),620,425,gold);
     } else {
         bool won=Game.phase==Phase::Won;
         bool paused=Game.phase==Phase::Paused;
@@ -292,6 +342,12 @@ void AShadeHUD::DrawHUD()
                 paused?TEXT("Paused"):TEXT("Health depleted");
             label(result,286,174,gold);
             label(FString::Printf(TEXT("%.1f seconds"),Game.time),329,208,mint);
+            if(won){
+                box({170,250,460,45},ink);
+                label(SaveFailed?FString(TEXT("Inventory save failed")):
+                    FString::Printf(TEXT("+1 %s   |   Ramps %d   Pipes %d"),
+                        Stock.nextRamp?TEXT("pipe"):TEXT("ramp"),Stock.ramps,Stock.pipes),195,260,gold);
+            }
         }
         label(TEXT("Rebuild"),12,425,mint);
         if(Game.phase!=Phase::Lost)

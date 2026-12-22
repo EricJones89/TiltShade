@@ -36,6 +36,15 @@ constexpr Point Goal{735,60};
 
 constexpr float Pi=3.14159265f;
 enum class Phase { Build, Run, Paused, Won, Lost };
+struct Supplies {
+    int ramps=3, pipes=3;
+    bool nextRamp=true;
+    void finish(bool usedRamp,bool usedPipe) {
+        ramps=std::clamp(ramps-int(usedRamp)+int(nextRamp),0,999);
+        pipes=std::clamp(pipes-int(usedPipe)+int(!nextRamp),0,999);
+        nextRamp=!nextRamp;
+    }
+};
 struct Maze {
     Phase phase=Phase::Build;
     int level=0;
@@ -45,18 +54,24 @@ struct Maze {
     Point ball{50,250}, velocity{};
     float health=100, time=0;
     int ramp=-1, pipe=-1, crossing=-1;
+    bool usedRamp=false, usedPipe=false;
     float progress=0;
     Point direction{};
     bool airborne() const { return crossing>=0 && crossing==ramp; }
     bool sheltered() const { return crossing>=0 && crossing==pipe; }
-    void cycle(int site) {
-        if(phase!=Phase::Build || site<0 || site>=4) return;
-        if(site==pipe) pipe=-1;
-        else if(site==ramp) { ramp=pipe; pipe=site; }
-        else if(ramp<0 || pipe>=0) ramp=site;
-        else pipe=site;
+    int remaining() const {
+        return int(std::count(pad,pad+board().count,-1));
     }
-    bool ready() const { return ramp>=0 && pipe>=0 && std::find(pad,pad+board().count,-1)==pad+board().count; }
+    bool ready() const { return remaining()==0; }
+    void equip(int site,bool jump,const Supplies& stock) {
+        if(phase!=Phase::Build || site<0 || site>=4) return;
+        int& choice=jump?ramp:pipe;
+        int& other=jump?pipe:ramp;
+        if(choice==site) { choice=-1; return; }
+        if((jump?stock.ramps:stock.pipes)<=0) return;
+        if(other==site) other=-1;
+        choice=site;
+    }
     void place(int i) {
         if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
         for(int k=0;k<board().count;k++) if(pad[k]==i) {
@@ -71,7 +86,7 @@ struct Maze {
         for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
     void reset(bool run) {
-        crossing=-1; progress=0; ball={50,250}; velocity={}; health=100; time=0;
+        usedRamp=usedPipe=false; crossing=-1; progress=0; ball={50,250}; velocity={}; health=100; time=0;
         phase=run && ready()?Phase::Run:Phase::Build;
     }
     bool lit(int k) const {
@@ -160,9 +175,11 @@ struct Maze {
         if(phase!=Phase::Run) return;
         time+=dt;
         if(crossing>=0) {
-            progress=std::min(1.f,progress+dt/(airborne()?.28f:.55f));
+            progress=std::min(1.f,progress+dt/(airborne()?.28f:sheltered()?.55f:.85f));
             ball=board().sites[crossing].center()+direction*(48*progress-24);
             if(progress>=1) {
+                usedRamp|=airborne();
+                usedPipe|=sheltered();
                 velocity=direction*(airborne()?145.f:65.f);
                 crossing=-1;
             }
@@ -186,7 +203,7 @@ struct Maze {
         move(ball.x,velocity.x,800);
         move(ball.y,velocity.y,400);
         // Only enter head-on. The 24-unit landing clears walls and tower bases.
-        for(int site:{ramp,pipe}) {
+        for(int site=0;site<4;site++) {
             const Crossing& gate=board().sites[site];
             Point d=ball-gate.center();
             Point axis=gate.axis();

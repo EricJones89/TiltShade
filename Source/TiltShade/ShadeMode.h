@@ -30,6 +30,10 @@ private:
     bool TriedStreet=false;
     void DrawTitleScreen();
     Shade::Maze Game;
+    Shade::Supplies Stock;
+    bool ChooseRamp=true, SaveFailed=false;
+    void LoadStock();
+    void SaveStock();
     Shade::TowerDrag Drag;
     bool DragTouch=false;
     bool Held=false, Calibrated=false;

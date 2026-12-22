@@ -8,10 +8,14 @@ Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltS
 
 1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
 2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
-3. Tap a wall **+** for the gold ramp and another **+** for the blue pipe. Tap **R** to swap them. Tap **P** to remove the pipe. With both installed a spare **+** relocates the ramp. Both crossings are required to launch. Unused sites stay solid.
-4. Press Play while holding the phone steady. The moving lights restart at time zero. Tilt or use arrow keys to reach the green exit. Approach the center of either installed crossing from either side. Steering resumes after landing or leaving the pipe.
+3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe above the board and tap a wall **+**. Tap **R** or **P** to unequip. Bare crossings take 0.85 seconds and leave the ball exposed.
+4. Press Play while holding the phone steady. Tilt or use arrow keys to reach the green exit. Approach the center of a crossing from either side. Steering resumes after landing or leaving the pipe.
 5. Tap Pause at the top to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
-6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Results are session-only.
+6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Scores are session-only.
+
+### Supply inventory
+
+Start with three ramps and three pipes. Equip up to one of each per maze. Winning spends one of each upgrade actually traversed, even if crossed several times. Planning, failed runs and unused upgrades cost nothing. Each win (including replays) awards one item, alternating ramp then pipe. Balances (up to 999 each) and the next reward persist locally in the TiltShadeSupplies save slot. The tray displays total stock until the win settles.
 
 | Tower | Behavior | Tap adjustment | HP per second |
 | --- | --- | --- | --- |

@@ -40,7 +40,7 @@ def values(items):
 
 boards=[]
 routes=[]
-guide=['# TILTSHADE campaign','', 'Every maze has four spare foundations. Choose two of four wall sites for a fast exposed ramp and a sheltered pipe. Each chapter stays on one floor.']
+guide=['# TILTSHADE campaign','', 'Every maze has four spare foundations. Optionally upgrade the four slow crossings with one fast ramp and one sheltered pipe. Each chapter stays on one floor.']
 seen=set()
 for chapter,(region,names) in enumerate(chapters):
     guide+=['',f'## {region}', '', '| Stage | Inventory |','| --- | --- |']
