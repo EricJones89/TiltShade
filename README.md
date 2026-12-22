@@ -1,21 +1,21 @@
 # TILTSHADE · 60 mazes
 
-A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the engine Entry map. The street art ships with the project. No manual asset import is required.
+A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws an adaptive landscape board on the engine Entry map, with side-mounted inventory, chapter palettes, metal crossings and animated lighthouse sprites. The street art ships with the project. No manual asset import is required.
 
 ## Play in Unreal
 
 Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport. On the title screen click or tap **Play** (or press Enter) to start First Light in placement mode.
 
-1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
-2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
-3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe above the board and tap a wall **+**. Tap **R** or **P** to unequip. Bare crossings take 0.85 seconds and leave the ball exposed.
+1. Select a maze with the arrows on the upper left. Tap the chapter name to jump to the next ten-stage chapter. Switching mazes clears placements.
+2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the left inventory to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
+3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe in the right inventory and tap a wall **+**. Tap an equipped crossing again to unequip it. Bare crossings take 0.85 seconds and leave the ball exposed.
 4. Press Play while holding the phone steady. Tilt or use arrow keys to reach the green exit. Approach the center of a crossing from either side. Steering resumes after landing or leaving the pipe.
-5. Tap Pause at the top to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
+5. Tap Pause at the upper right to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
 6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Scores are session-only.
 
 ### Supply inventory
 
-Start with three ramps and three pipes. Equip up to one of each per maze. Winning spends one of each upgrade actually traversed, even if crossed several times. Planning, failed runs and unused upgrades cost nothing. Each win (including replays) awards one item, alternating ramp then pipe. Balances (up to 999 each) and the next reward persist locally in the TiltShadeSupplies save slot. The tray displays total stock until the win settles.
+Start with three ramps and three pipes. Each item regenerates every 30 minutes until its balance reaches five, including time spent away from the game. First-time wins grant a ramp on odd-numbered stages and a pipe on even-numbered stages; chapter finales grant one additional ramp and pipe. Replays grant no repeat reward. Equip up to one of each per maze. Winning consumes one of each upgrade actually traversed, even if crossed several times. Planning, failed runs and unused upgrades cost nothing. The version-2 TiltShadeSupplies save slot tracks balances, refill deadline and first clears; version-1 balances are preserved. Balances above five aren't reduced by free refills. Purchases are not implemented.
 
 | Tower | Behavior | Tap adjustment | HP per second |
 | --- | --- | --- | --- |
@@ -37,8 +37,10 @@ For a development archive on the configured Mac, run `bash Scripts/package-ios.s
 Run from the repository root with a C++17 compiler.
 
     g++ -std=c++17 -Wall -Wextra Tests/Maze.cpp -o /tmp/tiltshade-test && /tmp/tiltshade-test
+    g++ -std=c++17 -Wall -Wextra Tests/SupplyProgress.cpp -o /tmp/tiltshade-supply && /tmp/tiltshade-supply
+    g++ -std=c++17 -Wall -Wextra Tests/LandscapeLayout.cpp -o /tmp/tiltshade-layout && /tmp/tiltshade-layout
 
-Tests exercise the portable simulation including a complete route for all 60 stages. Unreal compilation, HUD, touch input and device motion still need validation. A ramp jumps one wall in 0.28 seconds with exposure damage. A pipe carries the marble through a wall in 0.55 seconds with full protection. Crossings use timed motion on the 2D board. The board uses 2D collision and ray casting.
+Tests exercise the portable simulation including a complete route for all 60 stages. Unreal compilation, HUD, touch input and device motion still need validation. A ramp launches the marble across a wall with simulated vertical height and exit speed based on entry momentum; light exposure still applies. A pipe captures an approaching marble just before its mouth, accelerates through the sheltered section, then ejects it at speed. All crossings remain on the same collision plane. Layout tests check several landscape screen sizes and side inventory hit areas. Supply tests verify offline refill, caps and first-clear rewards. The board uses 2D collision and ray casting.
 
 See the [campaign guide](Campaign.md) for all six chapters. Run `python3 Tools/campaign.py` to regenerate stages 1–60 and their test paths.
 
@@ -48,7 +50,7 @@ See the [campaign guide](Campaign.md) for all six chapters. Run `python3 Tools/c
 
 The 23 mesh groups in [East14.blend](Art/East14.blend) include eight walk-ups, street fixtures, roof tanks, checker cabs and the avenue. [East14.glb](Art/East14.glb) is the interchange model. These are art sources. The camera above is for reviewing the assets.
 
-The HUD loads [the overhead render](Content/Street/East14.png) once per HUD from the staged Street directory. Leave this raw PNG in place and skip the editor's automatic import prompt if shown. The barriers, hazards, marble and controls are drawn over the road. All 60 boards use this backdrop. The side and overhead views are renders of the same geometry. Gameplay remains single-plane.
+The HUD loads [the overhead render](Content/Street/East14.png) once per HUD from the staged Street directory. Leave this raw PNG in place and skip the editor's automatic import prompt if shown. The barriers, hazards, marble and controls are drawn over the road. All 60 boards use this backdrop with six chapter-specific color treatments, each using the existing single-floor geometry. The side and overhead views are renders of the same geometry. Gameplay remains single-plane.
 
 To refresh after editing the model in Blender 4.3, save the blend file and run the second command below from the project root. The first command rebuilds the mesh scene from scratch and overwrites the blend and GLB files.
 
