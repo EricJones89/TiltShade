@@ -28,6 +28,8 @@ struct Level {
     int count=3;
     Point pads[10];
     int sentinelHeading=0;
+    int required=2;
+    int padCount() const { return required+1; }
 };
 constexpr Level Levels[]={
 #include "Campaign.inl"
@@ -50,8 +52,16 @@ struct Supplies {
 struct Maze {
     Phase phase=Phase::Build;
     int level=0;
-    const Level& board() const { return Levels[level]; }
-    Tower type(int k) const { return Levels[level].inventory[k]; }
+    #ifdef SHADE_DESIGN_SIM
+    const Level* designBoard=nullptr;
+#endif
+    const Level& board() const {
+#ifdef SHADE_DESIGN_SIM
+        if(designBoard) return *designBoard;
+#endif
+        return Levels[level];
+    }
+    Tower type(int k) const { return board().inventory[k]; }
     int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, floodAim=0, spin=1, offset=0;
     Point ball=Start, velocity{};
     float health=100, time=0;
@@ -67,9 +77,18 @@ struct Maze {
     bool airborne() const { return crossing>=0 && crossing==ramp; }
     bool sheltered() const { return crossing>=0 && crossing==pipe; }
     int remaining() const {
-        return int(std::count(pad,pad+board().count,-1));
+        return board().required-placedCount();
     }
+    int placedCount() const { return board().count-int(std::count(pad,pad+board().count,-1)); }
     bool ready() const { return remaining()==0; }
+    bool canPlace(int k) const {
+        return k>=0 && k<board().count && (pad[k]>=0 || remaining()>0);
+    }
+    void removeTower(int k) {
+        if(phase==Phase::Build && k>=0 && k<board().count) {
+            pad[k]=-1; selected=k;
+        }
+    }
 
     const Crossing& activeSite() const { return crossing==0?rampSite:pipeSite; }
     static float dot(Point a,Point b) { return a.x*b.x+a.y*b.y; }
@@ -102,7 +121,7 @@ struct Maze {
         return lo;
     }
     bool towerPadAvailable(int index) const {
-        if(index<0 || index>=board().count+4) return false;
+        if(index<0 || index>=board().padCount()) return false;
         for(bool jump:{false,true}) {
             if((jump?ramp:pipe)<0) continue;
             const Crossing& site=jump?rampSite:pipeSite;
@@ -155,7 +174,7 @@ struct Maze {
         if(phase==Phase::Build) (jump?ramp:pipe)=-1;
     }
     void place(int i) {
-        if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
+        if(phase!=Phase::Build || i<0 || i>=board().padCount()) return;
         for(int k=0;k<board().count;k++) if(pad[k]==i) {
             selected=k;
             if(type(k)==Tower::Floodlight) floodAim=(floodAim+2)%8;
@@ -163,7 +182,7 @@ struct Maze {
             if(type(k)==Tower::Watchman) spin=-spin;
             return;
         }
-        if(!towerPadAvailable(i)) return;
+        if(!canPlace(selected) || !towerPadAvailable(i)) return;
         pad[selected]=i;
         for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
@@ -222,7 +241,7 @@ struct Maze {
     float reach(int k,Point d) const {
         Point p=board().pads[pad[k]];
         float limit=range(k);
-        for(Box b:Levels[level].walls) {
+        for(Box b:board().walls) {
             if(!b.w) continue;
             float lo=0,hi=limit;
             auto clip=[&](float a,float v,float size){
@@ -244,7 +263,7 @@ struct Maze {
             float r=d.length();
             float projection=d.x*std::cos(angle(k))+d.y*std::sin(angle(k));
             if(type(k)==Tower::Twins) projection=std::abs(projection);
-            if(r>0 && ((width(k)<2*Pi && projection<r*std::cos(width(k)/2))
+            if(r>0 && (r>range(k) || (width(k)<2*Pi && projection<r*std::cos(width(k)/2))
                 || r>reach(k,d*(1/r)))) continue;
             switch(type(k)) {
                 case Tower::Floodlight: rate+=15; break;
@@ -291,7 +310,7 @@ struct Maze {
             float old=position;
             position+=speed*dt;
             bool hit=position<10 || position>bound-10;
-            for(Box b:Levels[level].walls) if(b.w) hit|=Box{b.x-10,b.y-10,b.w+20,b.h+20}.contains(ball);
+            for(Box b:board().walls) if(b.w) hit|=Box{b.x-10,b.y-10,b.w+20,b.h+20}.contains(ball);
             for(int i:pad) if(i>=0) hit|=(ball-board().pads[i]).length()<24;
             if(hit) { position=old; speed*=-0.25f; }
         };
@@ -322,3 +341,4 @@ struct Maze {
     }
 };
 }
+

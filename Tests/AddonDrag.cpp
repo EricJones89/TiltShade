@@ -5,7 +5,7 @@ using namespace Shade;
 int main(){
     Maze game;
     Supplies stock;
-    for(int i=0;i<game.board().count;i++) game.place(i);
+    for(int i=0;i<game.board().required;i++) game.place(i);
     assert(game.ready());
     const Point tray{WorldWidth+150,200};
     for(bool jump:{true,false}){
@@ -74,7 +74,7 @@ int main(){
     bool conflictTested=false;
     for(int level=0;level<LevelCount && !conflictTested;level++){
         Maze draft; draft.level=level;
-        for(int i=0;i<draft.board().count+4;i++){
+        for(int i=0;i<draft.board().padCount();i++){
             const Point foundation=draft.board().pads[i];
             if(!draft.placeAddon(foundation,false,stock)) continue;
             if(draft.towerPadAvailable(i)){draft.removeAddon(false);continue;}
@@ -90,3 +90,4 @@ int main(){
     }
     assert(conflictTested);
 }
+

@@ -1,93 +1,101 @@
-# TILTSHADE campaign
+# TiltShade campaign design
 
-Every maze uses a 12 × 6 grid. Three staggered open passages connect the maze. Walls are solid; place a ramp or pipe at any suitable wall or clear floor for optional shortcuts. Every Sentinel heading is fixed using the level’s intended foundation, reference route and walls.
+Each level requires a subset of its offered lighthouses and has exactly one more foundation than required lights. All upgrades remain optional. Each draft is evaluated with the game physics and wall-clipped light damage. The simulator enumerates distinct tower/foundation combinations on a reference tilt route, estimates damage at 30 Hz, and verifies the best setup, the poorest estimated setup with optimized headings and the best setup for every viable spare foundation and offered tower through the real 120 Hz simulation. Other routes and player movement can produce different results.
+
+Up to ten candidate layouts were evaluated for every stage in the final design pass, following an earlier full-campaign prototype. Crosswise precincts alternate with staggered vertical gates. Winning candidates are selected for tradeoffs, viable alternatives, route shape and progressive difficulty. The reported outcomes below are simulator results, not guarantees for human play.
+
+**Final verification:** 84,360 distinct tower/foundation assignments scored across the selected maps. 32,532 estimated viable on the reference route; every map has a verified no-upgrade solution for each possible empty foundation and every offered light. The poorest tested optimized setup fails on 51 maps. All 60 reference solutions reach the exit with at least 40.9 HP.
 
 ## Breakwater
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 01 · First Light | Sentinel, Watchman, Beacon | SW |
-| 02 · Backwash | Floodlight, Beacon, Watchman | — |
-| 03 · Twin Reefs | Twins, Sentinel, Strobe | NE |
-| 04 · Flash Point | Strobe, Floodlight, Twins | — |
-| 05 · Night Watch | Watchman, Twins, Strobe | — |
-| 06 · Mooring | Sentinel, Floodlight, Beacon | NW |
-| 07 · Salt Steps | Floodlight, Sentinel, Watchman | SE |
-| 08 · Slipway | Beacon, Watchman, Twins | — |
-| 09 · Harbor Bell | Floodlight, Watchman, Strobe | — |
-| 10 · Outer Gate | Sentinel, Strobe, Twins | NE |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 01 · First Light | Offset gates | 2 / 4 | W | Sentinel, Watchman, Beacon, Twins | 100.0 / 18.3 | 36/36 | 3/3 |
+| 02 · Backwash | Switchback | 2 / 4 | — | Floodlight, Beacon, Watchman, Twins | 100.0 / 29.8 | 36/36 | 3/3 |
+| 03 · Twin Reefs | Twin courts | 2 / 4 | E | Twins, Sentinel, Strobe, Floodlight | 100.0 / 0.1 | 35/36 | 3/3 |
+| 04 · Flash Point | Three-way cut | 2 / 4 | — | Strobe, Floodlight, Twins, Beacon | 100.0 / 0.0 | 34/36 | 3/3 |
+| 05 · Night Watch | Long avenue | 2 / 4 | — | Watchman, Twins, Strobe, Floodlight | 100.0 / 9.9 | 36/36 | 3/3 |
+| 06 · Mooring | Pocket alleys | 2 / 4 | E | Sentinel, Floodlight, Beacon, Watchman | 100.0 / 16.0 | 36/36 | 3/3 |
+| 07 · Salt Steps | Hook passage | 2 / 4 | N | Floodlight, Sentinel, Watchman, Strobe | 100.0 / 0.9 | 36/36 | 3/3 |
+| 08 · Slipway | Island blocks | 2 / 4 | — | Beacon, Watchman, Twins, Floodlight | 100.0 / 24.3 | 36/36 | 3/3 |
+| 09 · Harbor Bell | Dogleg | 2 / 4 | — | Floodlight, Watchman, Strobe, Beacon | 100.0 / 0.0 | 34/36 | 3/3 |
+| 10 · Outer Gate | Outer circuit | 2 / 4 | NW | Sentinel, Strobe, Twins, Floodlight | 100.0 / 0.0 | 35/36 | 3/3 |
 
 ## Glass Sound
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 11 · Blue Channel | Sentinel, Watchman, Floodlight | SE |
-| 12 · Glass Hook | Floodlight, Watchman, Beacon | — |
-| 13 · Narrow Wake | Sentinel, Twins, Strobe | SW |
-| 14 · Sailcloth | Watchman, Beacon, Floodlight | — |
-| 15 · East Cut | Strobe, Watchman, Sentinel | SE |
-| 16 · Foam Line | Twins, Watchman, Floodlight | — |
-| 17 · Sandbar | Strobe, Beacon, Twins | — |
-| 18 · Split Tide | Watchman, Twins, Floodlight | — |
-| 19 · Whitecaps | Strobe, Sentinel, Watchman | SE |
-| 20 · Sound Barrier | Twins, Watchman, Strobe | — |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 11 · Blue Channel | Offset gates | 3 / 5 | SW | Sentinel, Watchman, Floodlight, Beacon, Twins | 100.0 / 42.6 | 240/240 | 4/4 |
+| 12 · Glass Hook | Switchback | 3 / 5 | — | Floodlight, Watchman, Beacon, Twins, Strobe | 99.8 / 0.0 | 196/240 | 4/4 |
+| 13 · Narrow Wake | Twin courts | 3 / 5 | E | Sentinel, Twins, Strobe, Floodlight, Beacon | 95.4 / 0.0 | 185/240 | 4/4 |
+| 14 · Sailcloth | Three-way cut | 3 / 5 | SW | Watchman, Beacon, Floodlight, Twins, Sentinel | 100.0 / 0.0 | 240/240 | 4/4 |
+| 15 · East Cut | Long avenue | 3 / 5 | W | Strobe, Watchman, Sentinel, Floodlight, Twins | 100.0 / 0.0 | 194/240 | 4/4 |
+| 16 · Foam Line | Pocket alleys | 3 / 5 | S | Twins, Watchman, Floodlight, Beacon, Sentinel | 100.0 / 1.4 | 240/240 | 4/4 |
+| 17 · Sandbar | Hook passage | 3 / 5 | — | Strobe, Beacon, Twins, Floodlight, Watchman | 97.4 / 0.0 | 220/240 | 4/4 |
+| 18 · Split Tide | Island blocks | 3 / 5 | E | Watchman, Twins, Floodlight, Sentinel, Beacon | 100.0 / 0.0 | 239/240 | 4/4 |
+| 19 · Whitecaps | Dogleg | 3 / 5 | W | Strobe, Sentinel, Watchman, Floodlight, Twins | 100.0 / 0.0 | 222/240 | 4/4 |
+| 20 · Sound Barrier | Outer circuit | 3 / 5 | E | Twins, Watchman, Strobe, Sentinel, Floodlight | 100.0 / 0.0 | 226/240 | 4/4 |
 
 ## Lantern Keys
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 21 · Lantern Row | Sentinel, Watchman, Beacon, Floodlight | W |
-| 22 · Crosscurrent | Sentinel, Watchman, Floodlight, Twins | NE |
-| 23 · Signal Hill | Watchman, Beacon, Floodlight, Strobe | — |
-| 24 · Drift Net | Sentinel, Beacon, Twins, Strobe | NW |
-| 25 · Four Corners | Sentinel, Floodlight, Twins, Strobe | SW |
-| 26 · Black Buoy | Watchman, Beacon, Twins, Strobe | — |
-| 27 · Blind Bend | Watchman, Beacon, Floodlight, Twins | — |
-| 28 · Chain Ferry | Sentinel, Watchman, Twins, Strobe | N |
-| 29 · Low Water | Beacon, Floodlight, Twins, Strobe | — |
-| 30 · Keyhole | Watchman, Floodlight, Twins, Strobe | — |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 21 · Lantern Row | Offset gates | 3 / 5 | E | Sentinel, Watchman, Beacon, Floodlight, Twins | 100.0 / 0.0 | 232/240 | 4/4 |
+| 22 · Crosscurrent | Switchback | 3 / 5 | SE | Sentinel, Watchman, Floodlight, Twins, Strobe | 100.0 / 0.0 | 213/240 | 4/4 |
+| 23 · Signal Hill | Twin courts | 3 / 5 | — | Watchman, Beacon, Floodlight, Strobe, Twins | 100.0 / 0.0 | 193/240 | 4/4 |
+| 24 · Drift Net | Three-way cut | 3 / 5 | NE | Sentinel, Beacon, Twins, Strobe, Watchman | 96.6 / 0.0 | 189/240 | 4/4 |
+| 25 · Four Corners | Long avenue | 3 / 5 | SW | Sentinel, Floodlight, Twins, Strobe, Beacon | 88.6 / 0.0 | 195/240 | 4/4 |
+| 26 · Black Buoy | Pocket alleys | 3 / 5 | E | Watchman, Beacon, Twins, Strobe, Sentinel | 93.3 / 0.0 | 153/240 | 4/4 |
+| 27 · Blind Bend | Hook passage | 3 / 5 | E | Watchman, Beacon, Floodlight, Twins, Sentinel | 100.0 / 0.0 | 239/240 | 4/4 |
+| 28 · Chain Ferry | Island blocks | 3 / 5 | W | Sentinel, Watchman, Twins, Strobe, Floodlight | 100.0 / 0.0 | 202/240 | 4/4 |
+| 29 · Low Water | Dogleg | 3 / 5 | — | Beacon, Floodlight, Twins, Strobe, Watchman | 97.0 / 0.0 | 185/240 | 4/4 |
+| 30 · Keyhole | Outer circuit | 3 / 5 | — | Watchman, Floodlight, Twins, Strobe, Beacon | 100.0 / 0.0 | 183/240 | 4/4 |
 
 ## Storm Coast
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 31 · Squall | Watchman, Beacon, Floodlight, Twins | — |
-| 32 · Rain Shadow | Sentinel, Watchman, Twins, Strobe | SW |
-| 33 · Spindrift | Sentinel, Watchman, Beacon, Strobe | SE |
-| 34 · Riptide | Watchman, Floodlight, Twins, Strobe | — |
-| 35 · Storm Eye | Sentinel, Beacon, Floodlight, Twins | W |
-| 36 · Swell | Beacon, Floodlight, Twins, Strobe | — |
-| 37 · Broken Mast | Sentinel, Watchman, Floodlight, Strobe | W |
-| 38 · Lightning Bay | Watchman, Beacon, Twins, Strobe | — |
-| 39 · Wind Shear | Sentinel, Floodlight, Twins, Strobe | SE |
-| 40 · Landfall | Watchman, Floodlight, Twins, Strobe | — |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 31 · Squall | Offset gates | 4 / 6 | NE | Watchman, Beacon, Floodlight, Twins, Strobe, Sentinel | 99.5 / 0.0 | 910/1800 | 5/5 |
+| 32 · Rain Shadow | Switchback | 4 / 6 | NE | Sentinel, Watchman, Twins, Strobe, Floodlight, Beacon | 85.1 / 0.0 | 1053/1800 | 5/5 |
+| 33 · Spindrift | Twin courts | 4 / 6 | NW | Sentinel, Watchman, Beacon, Strobe, Twins, Floodlight | 82.4 / 0.0 | 685/1800 | 5/5 |
+| 34 · Riptide | Three-way cut | 4 / 6 | SW | Watchman, Floodlight, Twins, Strobe, Beacon, Sentinel | 85.1 / 0.0 | 1242/1800 | 5/5 |
+| 35 · Storm Eye | Long avenue | 4 / 6 | SE | Sentinel, Beacon, Floodlight, Twins, Watchman, Strobe | 85.1 / 0.0 | 1256/1800 | 5/5 |
+| 36 · Swell | Pocket alleys | 4 / 6 | S | Beacon, Floodlight, Twins, Strobe, Sentinel, Watchman | 93.5 / 0.0 | 880/1800 | 5/5 |
+| 37 · Broken Mast | Hook passage | 4 / 6 | NW | Sentinel, Watchman, Floodlight, Strobe, Beacon, Twins | 85.1 / 0.0 | 1159/1800 | 5/5 |
+| 38 · Lightning Bay | Island blocks | 4 / 6 | NW | Watchman, Beacon, Twins, Strobe, Sentinel, Floodlight | 87.5 / 0.0 | 1017/1800 | 5/5 |
+| 39 · Wind Shear | Dogleg | 4 / 6 | NW | Sentinel, Floodlight, Twins, Strobe, Beacon, Watchman | 85.1 / 0.0 | 1092/1800 | 5/5 |
+| 40 · Landfall | Outer circuit | 4 / 6 | E | Watchman, Floodlight, Twins, Strobe, Beacon, Sentinel | 94.2 / 0.0 | 809/1800 | 5/5 |
 
 ## Midnight Strait
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 41 · Moon Pool | Sentinel, Watchman, Beacon, Floodlight, Twins | NE |
-| 42 · Silent Running | Sentinel, Watchman, Beacon, Floodlight, Strobe | SE |
-| 43 · Dead Calm | Sentinel, Watchman, Beacon, Twins, Strobe | SW |
-| 44 · Cold Front | Sentinel, Watchman, Floodlight, Twins, Strobe | NE |
-| 45 · Dark Mirror | Sentinel, Beacon, Floodlight, Twins, Strobe | NW |
-| 46 · Nocturne | Watchman, Beacon, Floodlight, Twins, Strobe | — |
-| 47 · Ink Trail | Sentinel, Watchman, Beacon, Twins, Strobe | NE |
-| 48 · Starless | Watchman, Beacon, Floodlight, Twins, Strobe | — |
-| 49 · Last Ferry | Sentinel, Watchman, Floodlight, Twins, Strobe | S |
-| 50 · Midnight Run | Watchman, Beacon, Floodlight, Twins, Strobe | — |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 41 · Moon Pool | Offset gates | 4 / 6 | NW | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 79.3 / 0.0 | 655/1800 | 5/5 |
+| 42 · Silent Running | Switchback | 4 / 6 | E | Sentinel, Watchman, Beacon, Floodlight, Strobe, Twins | 88.8 / 0.0 | 799/1800 | 5/5 |
+| 43 · Dead Calm | Twin courts | 4 / 6 | W | Sentinel, Watchman, Beacon, Twins, Strobe, Floodlight | 90.1 / 0.0 | 803/1800 | 5/5 |
+| 44 · Cold Front | Three-way cut | 4 / 6 | NW | Sentinel, Watchman, Floodlight, Twins, Strobe, Beacon | 90.3 / 0.0 | 1280/1800 | 5/5 |
+| 45 · Dark Mirror | Long avenue | 4 / 6 | W | Sentinel, Beacon, Floodlight, Twins, Strobe, Watchman | 64.2 / 0.0 | 550/1800 | 5/5 |
+| 46 · Nocturne | Pocket alleys | 4 / 6 | W | Watchman, Beacon, Floodlight, Twins, Strobe, Sentinel | 95.8 / 0.0 | 1178/1800 | 5/5 |
+| 47 · Ink Trail | Hook passage | 4 / 6 | NW | Sentinel, Watchman, Beacon, Twins, Strobe, Floodlight | 87.1 / 0.0 | 1175/1800 | 5/5 |
+| 48 · Starless | Island blocks | 4 / 6 | E | Watchman, Beacon, Floodlight, Twins, Strobe, Sentinel | 67.7 / 0.0 | 906/1800 | 5/5 |
+| 49 · Last Ferry | Dogleg | 4 / 6 | NW | Sentinel, Watchman, Floodlight, Twins, Strobe, Beacon | 89.5 / 0.0 | 871/1800 | 5/5 |
+| 50 · Midnight Run | Outer circuit | 4 / 6 | SE | Watchman, Beacon, Floodlight, Twins, Strobe, Sentinel | 82.8 / 0.0 | 867/1800 | 5/5 |
 
 ## Eclipse
 
-| Stage | Inventory | Fixed Sentinel heading |
-| --- | --- | --- |
-| 51 · First Contact | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | N |
-| 52 · Corona | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | NW |
-| 53 · Diamond Ring | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | W |
-| 54 · Solar Wind | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | NW |
-| 55 · False Dawn | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | NW |
-| 56 · Penumbra | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | SW |
-| 57 · Red Horizon | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | N |
-| 58 · Totality | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | NE |
-| 59 · Final Beacon | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | NE |
-| 60 · Lights Out | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | S |
+| Stage | Layout brief | Required / offered | Sentinel | Offered lights | Best / poor HP | Viable loadouts* | Validated empty pad options |
+|---|---|---:|---|---|---:|---:|---:|
+| 51 · First Contact | Offset gates | 5 / 6 | N | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 48.4 / 0.0 | 811/4320 | 6/6 |
+| 52 · Corona | Switchback | 5 / 6 | SW | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 53.6 / 0.0 | 658/4320 | 6/6 |
+| 53 · Diamond Ring | Twin courts | 5 / 6 | S | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 57.3 / 0.0 | 1231/4320 | 6/6 |
+| 54 · Solar Wind | Three-way cut | 5 / 6 | W | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 49.2 / 0.0 | 705/4320 | 6/6 |
+| 55 · False Dawn | Long avenue | 5 / 6 | SW | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 47.1 / 0.0 | 1008/4320 | 6/6 |
+| 56 · Penumbra | Pocket alleys | 5 / 6 | S | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 59.2 / 0.0 | 1063/4320 | 6/6 |
+| 57 · Red Horizon | Hook passage | 5 / 6 | NW | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 47.7 / 0.0 | 664/4320 | 6/6 |
+| 58 · Totality | Island blocks | 5 / 6 | NW | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 44.4 / 0.0 | 736/4320 | 6/6 |
+| 59 · Final Beacon | Dogleg | 5 / 6 | S | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 60.1 / 0.0 | 1175/4320 | 6/6 |
+| 60 · Lights Out | Outer circuit | 5 / 6 | S | Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe | 41.0 / 0.0 | 754/4320 | 6/6 |
+
+*Estimated along the reference route with available light adjustments; different tilt and routes change survivability.
+
+Foundations are not all equivalent. The player must decide which light to leave behind and which foundation to leave empty. Drag placed lights back to the inventory to revise the setup.

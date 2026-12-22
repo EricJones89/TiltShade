@@ -103,7 +103,7 @@ void AShadeHUD::DrawTitleScreen()
     centered(TEXT("NEW YORK  /  1976"),-157,360,24,amber);
     centered(TEXT("TILTSHADE"),-78,600,96,cream);
     fill({-70,-16,140,3},amber);
-    centered(TEXT("Place the lights. Escape the shadows."),24,580,27,muted);
+    centered(TEXT("Choose your lights. Find a way through."),24,580,27,muted);
     const Box play=TitleLayout::Play;
     fill({play.x+3,play.y+4,play.w,play.h},night);
     fill(play,mint);
@@ -202,7 +202,7 @@ void AShadeHUD::DrawHUD()
                     // place/move a lighthouse. New upgrades originate in the tray.
                     float nearest=45;
                     int pad=-1;
-                    for(int i=0;i<Game.board().count+4;i++){
+                    for(int i=0;i<Game.board().padCount();i++){
                         const float distance=(worldTap-Game.board().pads[i]).length();
                         if(distance<nearest) { nearest=distance; pad=i; }
                     }
@@ -246,11 +246,15 @@ void AShadeHUD::DrawHUD()
     }
     if(Drag.tower>=0){
         // Touch release has no reliable coordinates. Retain its last contact.
-        if(DragTouch && !touch) Drag.release(Game);
+        const auto releaseLight=[&](){
+            const Point drop=BoardMap::toView(Drag.cursor);
+            Drag.release(Game,Box{-160,0,150,400}.contains(drop));
+        };
+        if(DragTouch && !touch) releaseLight();
         else if(!DragTouch && !mouseValid) Drag=TowerDrag{};
         else {
             Drag.update(Game,worldTap);
-            if(!down) Drag.release(Game);
+            if(!down) releaseLight();
         }
     }
     Held=down;
@@ -373,8 +377,11 @@ void AShadeHUD::DrawHUD()
     }
     constexpr float mapScale=BoardMap::Scale;
     Maze preview=Game;
-    if(Drag.moving) preview.pad[Drag.tower]=Drag.target;
-    for(int i=0;i<stage.count+4;i++){
+    if(Drag.moving && (Drag.target>=0 || Box{-160,0,150,400}.contains(BoardMap::toView(Drag.cursor)))) {
+        if(Drag.replacing>=0) preview.pad[Drag.replacing]=-1;
+        preview.pad[Drag.tower]=Drag.target;
+    }
+    for(int i=0;i<stage.padCount();i++){
         Point p=BoardMap::toView(stage.pads[i]);
         disc(p,17*mapScale,C(.035,.027,.022)); circle(p,17*mapScale,edge);
         circle(p,13*mapScale,C(.17,.16,.13)); 
@@ -603,8 +610,8 @@ void AShadeHUD::DrawHUD()
     header(LandscapeLayout::Stage,FString::Printf(TEXT("%02d / 60   %s%s"),Game.level+1,
         UTF8_TO_TCHAR(stage.name),Stock.hasCleared(Game.level)?TEXT("  *"):TEXT("")),cream);
     if(build){
-        header(LandscapeLayout::LightsHeader,FString::Printf(TEXT("LIGHTS  %d/%d"),
-            stage.count-Game.remaining(),stage.count),mint);
+        header(LandscapeLayout::LightsHeader,Drag.replacing>=0?TEXT("SWAP LIGHT"):Drag.moving && Drag.source>=0?TEXT("DROP TO RETURN"):
+            FString::Printf(TEXT("PLACE %d/%d"),Game.placedCount(),stage.required),mint);
         header(LandscapeLayout::SuppliesHeader,TEXT("OPTIONAL GEAR"),cream);
         // One continuous background per rail; the individual controls read
         // as a collection instead of separate decorative frames.
@@ -622,7 +629,7 @@ void AShadeHUD::DrawHUD()
                 const float sz=std::min(68.f,b.h-14);
                 towerIcon(i,{b.x+38,b.y+b.h*.5f},sz,previewTint,true);
                 centered(names[int(Game.type(i))],{b.x+75,b.y+b.h*.5f-21,b.w-79,23},placed?muted:cream,1.15f);
-                chip({b.x+79,b.y+b.h*.5f+5,b.w-86,20},placed?TEXT("PLACED"):fixedHeading?TEXT("1 / FIXED"):TEXT("1"),!placed);
+                chip({b.x+79,b.y+b.h*.5f+5,b.w-86,20},placed?TEXT("PLACED"):fixedHeading?TEXT("FIXED"):TEXT("OPTION"),!placed);
             } else {
                 const float sz=std::min(b.w-12,b.h-44);
                 towerIcon(i,{b.x+b.w*.5f,b.y+(b.h-26)*.5f+4},sz,previewTint,true);
@@ -730,3 +737,4 @@ void AShadeHUD::DrawHUD()
         }
     }
 }
+
