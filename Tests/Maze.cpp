@@ -3,6 +3,24 @@
 #include <cassert>
 using namespace Shade;
 int main(){
+    Maze icons;
+    icons.level=50; // All six tower types in atlas order
+    icons.time=1;
+    assert(icons.iconFrame(1)==60);
+    icons.spin=-1;
+    assert(icons.iconFrame(1)==180);
+    icons.aim=1; icons.floodAim=2; icons.offset=3;
+    assert(icons.iconRotation(0)==45 && icons.iconRotation(3)==90);
+    assert(icons.iconRotation(4)==135 && icons.iconRotation(2)==0);
+    constexpr int starts[]={0,40,200,240,280,360,460};
+    for(int tick=0;tick<800;tick++){
+        icons.time=tick/20.f;
+        for(int i=0;i<6;i++){
+            int frame=icons.iconFrame(i);
+            assert(frame>=starts[i] && frame<starts[i+1]);
+        }
+        assert((icons.iconFrame(5)<400)==icons.lit(5));
+    }
     Maze m;
     m.reset(true);
     assert(m.phase==Phase::Build);

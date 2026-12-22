@@ -22,6 +22,8 @@ public:
 private:
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> Street;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> LighthouseIcons;
     bool TriedStreet=false;
     Shade::Maze Game;
     bool Held=false, Calibrated=false;

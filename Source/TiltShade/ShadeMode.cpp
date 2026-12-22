@@ -25,6 +25,7 @@ void AShadeHUD::DrawHUD()
     pc.bShowMouseCursor=true;
     if(!TriedStreet){
         TriedStreet=true;
+        LighthouseIcons=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/LighthouseIcons.png"));
         Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
     }
     // Street plate spans (-100,-200) to (900,470) in board coordinates.
@@ -187,10 +188,25 @@ void AShadeHUD::DrawHUD()
               Game.pipe<0?TEXT("Tap another + for a pipe"):
               TEXT("Tap R to swap. Rings for towers"),445,-188,C::White);
 
+        // Keep full-width touch targets even when six towers share the tray.
         for(int i=0;i<stage.count;i++){
-            box({slot*i,410,slot-4,52},Game.selected==i?mint:slate);
-            if(Game.pad[i]>=0) box({slot*i,458,slot-4,4},gold);
-            label(FString(names[int(Game.type(i))]),slot*i+6,425,Game.selected==i?ink:C::White);
+            float left=slot*i, center=left+(slot-4)*.5f;
+            bool selected=Game.selected==i;
+            box({left,409,slot-4,58},selected?mint:slate);
+            if(Game.pad[i]>=0) box({left,464,slot-4,3},gold);
+            if(LighthouseIcons){
+                int frame=Game.iconFrame(i);
+                float rotation=Game.iconRotation(i);
+                DrawTexture(LighthouseIcons.Get(),ox+(center-19)*s,oy+409*s,38*s,38*s,
+                    (frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,C::White,
+                    BLEND_Translucent,1.f,false,rotation,FVector2D(.5,.5));
+            }
+            FString name=names[int(Game.type(i))];
+            float w=0,h=0;
+            GetTextSize(name,w,h,nullptr,1.f);
+            float scale=s*FMath::Min(1.15f,FMath::Min((slot-10)/FMath::Max(w,1.f),16/FMath::Max(h,1.f)));
+            DrawText(name,selected?ink:C::White,ox+center*s-w*scale*.5f,
+                     oy+(LighthouseIcons?455:437)*s-h*scale*.5f,nullptr,scale);
         }
         label(Game.ready()?TEXT("PLAY  >"):TEXT("Finish setup"),620,425,gold);
     } else {

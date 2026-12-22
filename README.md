@@ -52,3 +52,11 @@ To refresh after editing the model in Blender 4.3, save the blend file and run t
 blender -b -t 2 -P Tools/street.py
 blender -b Art/East14.blend -t 2 -P Tools/render_street.py
 ```
+
+## Lighthouse placement previews
+
+| Sentinel | Watchman | Beacon | Floodlight | Twins | Strobe |
+| --- | --- | --- | --- | --- | --- |
+| ![](Art/Lighthouses/Sentinel.gif) | ![](Art/Lighthouses/Watchman.gif) | ![](Art/Lighthouses/Beacon.gif) | ![](Art/Lighthouses/Floodlight.gif) | ![](Art/Lighthouses/Twins.gif) | ![](Art/Lighthouses/Strobe.gif) |
+
+The moving highlight on fixed lights illustrates their coverage. They deal continuous damage. Only Strobe switches off. The tray uses the same frames as the GIFs in a single staged PNG, with rotation and direction applied in the HUD. Run `python3 Tools/lighthouse_icons.py` with Pillow installed to rebuild the GIFs, atlas and frame table together.

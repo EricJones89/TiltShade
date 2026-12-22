@@ -82,6 +82,24 @@ struct Maze {
         if(type(k)==Tower::Twins) return (offset+time)*Pi/4;
         return (type(k)==Tower::Floodlight?floodAim:aim)*Pi/4;
     }
+    int iconFrame(int k) const {
+        struct Clip { int start, count; };
+        static constexpr Clip clips[]={
+#include "IconFrames.inl"
+        };
+        const auto clip=clips[static_cast<int>(type(k))];
+        int frame=static_cast<int>(std::fmod(time,clip.count/20.f)*20)%clip.count;
+        if(type(k)==Tower::Watchman && spin<0) frame=(clip.count-frame)%clip.count;
+        return clip.start+frame;
+    }
+    float iconRotation(int k) const {
+        switch(type(k)){
+            case Tower::Sentinel: return aim*45.f;
+            case Tower::Floodlight: return floodAim*45.f;
+            case Tower::Twins: return offset*45.f;
+            default: return 0;
+        }
+    }
     float width(int k) const {
         switch(type(k)) {
             case Tower::Sentinel: return Pi/4;
