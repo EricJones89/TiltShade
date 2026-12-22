@@ -1,5 +1,8 @@
 #include "ShadeMode.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -20,9 +23,14 @@ void AShadeHUD::DrawHUD()
     if(!Canvas || !PlayerOwner) return;
     auto& pc=*PlayerOwner;
     pc.bShowMouseCursor=true;
-    float s=FMath::Min(Canvas->SizeX/850.f,Canvas->SizeY/544.f);
+    if(!TriedStreet){
+        TriedStreet=true;
+        Street=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/East14.png"));
+    }
+    // Street plate spans (-100,-200) to (900,470) in board coordinates.
+    float s=FMath::Min(Canvas->SizeX/870.f,Canvas->SizeY/670.f);
     if(s<=0) return;
-    float ox=Canvas->SizeX*.5f-400*s, oy=Canvas->SizeY*.5f-200*s;
+    float ox=Canvas->SizeX*.5f-400*s, oy=Canvas->SizeY*.5f-135*s;
     float x=0,y=0;
     bool down=false;
     pc.GetInputTouchState(ETouchIndex::Touch1,x,y,down);
@@ -38,8 +46,8 @@ void AShadeHUD::DrawHUD()
 
     if(down && !Held) {
         if(Game.phase==Phase::Build) {
-            if(tap.y<0 && tap.x<220) changeLevel(tap.x<110?-1:1);
-            if(tap.y<0 && tap.x>=220 && tap.x<440) changeLevel(10-Game.level%10);
+            if(tap.y< -140 && tap.x<220) changeLevel(tap.x<110?-1:1);
+            if(tap.y< -140 && tap.x>=220 && tap.x<440) changeLevel(10-Game.level%10);
             // A wall socket and a tower pad can be just 50 units apart.
             float nearest=36;
             int pad=-1, site=-1;
@@ -55,7 +63,7 @@ void AShadeHUD::DrawHUD()
             else if(pad>=0) Game.place(pad);
             if(tap.y>405 && tap.x>=0 && tap.x<600) Game.selected=int(tap.x*Game.board().count/600);
             if(tap.y>405 && tap.x>=600 && Game.ready()) { Game.reset(true); Calibrated=false; }
-        } else if(tap.y<0 && Game.phase==Phase::Run) {
+        } else if(tap.y< -140 && Game.phase==Phase::Run) {
             Game.phase=Phase::Paused;
         } else if(tap.y>405) {
             if(tap.x<250) Game.reset(false);
@@ -100,8 +108,17 @@ void AShadeHUD::DrawHUD()
         }
     };
     DrawRect(ink,0,0,Canvas->SizeX,Canvas->SizeY);
-    box({0,0,800,400},sea);
-    for(int i=0;i<stage.count+4;i++) circle(stage.pads[i],17,slate);
+    if(Street){
+        DrawTexture(Street.Get(),ox-100*s,oy-200*s,1000*s,670*s,0,0,1,1);
+        box({0,0,800,400},C(.006,.01,.018,.32));
+    } else box({0,0,800,400},sea);
+    box({-100,-200,1000,42},ink);
+    box({-100,-158,1000,2},gold);
+    box({-100,405,1000,65},ink);
+    box({-100,405,1000,2},gold);
+    for(float edge:{0.f,400.f}) line({0,edge},{800,edge},gold,2);
+    for(float edge:{0.f,800.f}) line({edge,0},{edge,400},gold,2);
+    for(int i=0;i<stage.count+4;i++) circle(stage.pads[i],17,C(.53,.58,.53));
     for(int k=0;k<stage.count;k++) if(Game.pad[k]>=0 && Game.lit(k)) {
         Point p=stage.pads[Game.pad[k]];
         int rays=int(Game.width(k)*Game.range(k)/2);
@@ -113,9 +130,15 @@ void AShadeHUD::DrawHUD()
         }
     }
     for(Box b:Levels[Game.level].walls) if(b.w) {
-        box(b,slate);
-        box({b.x,b.y,3,b.h},C(.23,.38,.49));
-        box({b.x,b.y,b.w,3},C(.28,.46,.56));
+        // Concrete road barriers with alternating reflective paint.
+        box({b.x+3,b.y+4,b.w,b.h},C(.006,.004,.003,.65));
+        box(b,C(.23,.19,.15));
+        box({b.x+2,b.y+2,b.w-4,b.h-5},C(.50,.42,.31));
+        for(int j=0;j<5;j++){
+            float a=j*20.f+4;
+            Box stripe=b.w>b.h?Box{b.x+a,b.y+4,11,6}:Box{b.x+4,b.y+a,6,11};
+            box(stripe,j%2?ink:C(.95,.23,.035));
+        }
     }
     bool build=Game.phase==Phase::Build;
     C cyan(.08,.65,1);
@@ -158,11 +181,11 @@ void AShadeHUD::DrawHUD()
     else for(int i=1;i<=10+4*lift;i++) circle(Game.ball-Point{0,12*lift},i,marble);
 
     if(build){
-        label(FString::Printf(TEXT("<    %02d / 60    >"),Game.level+1),23,-48,mint);
-        label(FString(UTF8_TO_TCHAR(stage.name)),225,-48,gold);
+        label(FString::Printf(TEXT("<    %02d / 60    >"),Game.level+1),23,-188,mint);
+        label(FString(UTF8_TO_TCHAR(stage.name)),225,-188,gold);
         label(Game.ramp<0?TEXT("Tap + to place a ramp"):
               Game.pipe<0?TEXT("Tap another + for a pipe"):
-              TEXT("Tap R to swap. Rings for towers"),445,-48,C::White);
+              TEXT("Tap R to swap. Rings for towers"),445,-188,C::White);
 
         for(int i=0;i<stage.count;i++){
             box({slot*i,410,slot-4,52},Game.selected==i?mint:slate);
@@ -173,12 +196,12 @@ void AShadeHUD::DrawHUD()
     } else {
         bool won=Game.phase==Phase::Won;
         bool paused=Game.phase==Phase::Paused;
-        label(FString::Printf(TEXT("TILTSHADE   /   %02d"),Game.level+1),0,-48,mint);
+        label(FString::Printf(TEXT("TILTSHADE   /   %02d"),Game.level+1),0,-188,mint);
         label(won?TEXT("ESCAPED"):Game.phase==Phase::Lost?TEXT("EXTINGUISHED"):
-              paused?TEXT("PAUSED"):TEXT("Pause  II"),235,-48,C::White);
-        label(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),415,-48,marble);
-        box({520,-44,280,14},slate);
-        box({520,-44,Game.health*2.8f,14},marble);
+              paused?TEXT("PAUSED"):TEXT("Pause  II"),235,-188,C::White);
+        label(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),415,-188,marble);
+        box({520,-184,280,14},slate);
+        box({520,-184,Game.health*2.8f,14},marble);
         if(won || paused || Game.phase==Phase::Lost){
             box({220,150,360,100},ink);
             FString result=won?FString::Printf(TEXT("Escaped   /   %d stars"),Game.health>=100?3:Game.health>=50?2:1):

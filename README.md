@@ -1,6 +1,6 @@
 # TILTSHADE · 60 mazes
 
-A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the engine Entry map. No imported assets or plugins are required.
+A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the engine Entry map. The street art ships with the project. No manual asset import is required.
 
 ## Play in Unreal
 
@@ -37,3 +37,18 @@ Run from the repository root with a C++17 compiler.
 Tests exercise the portable simulation including a complete route for all 60 stages. Unreal compilation, HUD, touch input and device motion still need validation. A ramp jumps one wall in 0.28 seconds with exposure damage. A pipe carries the marble through a wall in 0.55 seconds with full protection. Crossings use timed motion on the 2D board. The board uses 2D collision and ray casting.
 
 See the [campaign guide](Campaign.md) for all six chapters. Run `python3 Tools/campaign.py` to regenerate stages 1–60 and their test paths.
+
+## East 14th Street · 1976
+
+![Street art review from Blender](Art/StreetView.png)
+
+The 23 mesh groups in [East14.blend](Art/East14.blend) include eight walk-ups, street fixtures, roof tanks, checker cabs and the avenue. [East14.glb](Art/East14.glb) is the interchange model. These are art sources. The camera above is for reviewing the assets.
+
+The HUD loads [the overhead render](Content/Street/East14.png) once per HUD from the staged Street directory. Leave this raw PNG in place and skip the editor's automatic import prompt if shown. The barriers, hazards, marble and controls are drawn over the road. All 60 boards use this backdrop. The side and overhead views are renders of the same geometry. Gameplay remains single-plane.
+
+To refresh after editing the model in Blender 4.3, save the blend file and run the second command below from the project root. The first command rebuilds the mesh scene from scratch and overwrites the blend and GLB files.
+
+```sh
+blender -b -t 2 -P Tools/street.py
+blender -b Art/East14.blend -t 2 -P Tools/render_street.py
+```

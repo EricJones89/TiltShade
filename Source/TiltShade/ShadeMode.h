@@ -20,6 +20,9 @@ class AShadeHUD : public AHUD
 public:
     virtual void DrawHUD() override;
 private:
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> Street;
+    bool TriedStreet=false;
     Shade::Maze Game;
     bool Held=false, Calibrated=false;
     FVector Neutral=FVector::ZeroVector;
