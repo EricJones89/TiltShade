@@ -196,10 +196,10 @@ void AShadeHUD::DrawHUD()
             if(Game.pad[i]>=0) box({left,464,slot-4,3},gold);
             if(LighthouseIcons){
                 int frame=Game.iconFrame(i);
-                float rotation=Game.iconRotation(i);
+                const float iconDegrees=Game.iconRotation(i);
                 DrawTexture(LighthouseIcons.Get(),ox+(center-19)*s,oy+409*s,38*s,38*s,
                     (frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,C::White,
-                    BLEND_Translucent,1.f,false,rotation,FVector2D(.5,.5));
+                    BLEND_Translucent,1.f,false,iconDegrees,FVector2D(.5,.5));
             }
             FString name=names[int(Game.type(i))];
             float w=0,h=0;
