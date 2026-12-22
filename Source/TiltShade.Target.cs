@@ -5,8 +5,8 @@ public class TiltShadeTarget : TargetRules
     public TiltShadeTarget(TargetInfo target) : base(target)
     {
         Type = TargetType.Game;
-        DefaultBuildSettings = BuildSettingsVersion.Latest;
-        IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
+        DefaultBuildSettings = BuildSettingsVersion.V8;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
         ExtraModuleNames.Add("TiltShade");
     }
 }
