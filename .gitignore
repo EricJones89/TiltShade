@@ -6,3 +6,13 @@ DerivedDataCache/
 *.sln
 *.xcworkspace/
 *.xcodeproj/
+
+# Signing credentials and local iOS archives must never enter Git.
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.xcarchive/
+*.ipa
+.env
+__pycache__/

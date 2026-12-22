@@ -1,0 +1,121 @@
+name: iOS TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Source/**'
+      - 'Content/**'
+      - 'Config/**'
+      - 'Build/IOS/**'
+      - 'TiltShade.uproject'
+      - 'Scripts/**'
+      - 'Tests/**'
+      - 'Tools/test_portable.py'
+      - '.github/workflows/testflight.yml'
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: 'Upload to TestFlight (false builds a signed IPA only)'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiltshade-ios-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release configuration and runner safety
+        id: gate
+        env:
+          TESTFLIGHT_ENABLED: ${{ vars.TESTFLIGHT_ENABLED }}
+          ISOLATED_PUBLIC_RUNNER: ${{ vars.IOS_ISOLATED_PUBLIC_RUNNER }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          IOS_MARKETING_VERSION: ${{ vars.IOS_MARKETING_VERSION }}
+        run: |
+          set -euo pipefail
+          bash -n Scripts/package-testflight.sh
+          python3 Tests/test_testflight.py
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "TestFlight releases can only run from main." >&2
+            exit 1
+          fi
+          if [[ "$TESTFLIGHT_ENABLED" != true ]]; then
+            echo "TestFlight is not enabled. Complete docs/TestFlight.md before enabling." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+            exit 0
+          fi
+          if [[ "$REPOSITORY_PRIVATE" != true && "$ISOLATED_PUBLIC_RUNNER" != true ]]; then
+            echo "Public repository: do not expose a personal Mac to public-fork CI. See docs/TestFlight.md." >&2
+            exit 1
+          fi
+          python3 Scripts/testflight_config.py check
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  game-regression:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 Tools/test_portable.py
+
+  ios-release:
+    needs: [preflight, game-regression]
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: [self-hosted, macOS, tiltshade-ios]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Shipping, validate archive and distribute
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          UE_ROOT: ${{ vars.IOS_UE_ROOT }}
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          IOS_MARKETING_VERSION: ${{ vars.IOS_MARKETING_VERSION }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
+          UPLOAD_TESTFLIGHT: ${{ github.event_name == 'push' || inputs.upload_testflight }}
+        run: bash Scripts/package-testflight.sh
+      - name: Save release metadata and diagnostic logs
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiltshade-ios-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Saved/TestFlightOutput/*/*.log
+            Saved/TestFlightOutput/*/archive-metadata.json
+            Saved/TestFlightOutput/*/result.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save signed IPA for build-only runs
+        if: success() && github.event.repository.private && github.event_name == 'workflow_dispatch' && !inputs.upload_testflight
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiltshade-ios-ipa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: Saved/TestFlightOutput/*/export/*.ipa
+          if-no-files-found: error
+          retention-days: 7
