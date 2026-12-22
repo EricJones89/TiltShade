@@ -17,6 +17,7 @@ struct Box {
 enum class Tower { Sentinel, Watchman, Beacon, Floodlight, Twins, Strobe };
 struct Crossing {
     float x,y,dx,dy;
+    int wall=-1;
     Point center() const { return {x,y}; }
     Point axis() const { return {dx,dy}; }
 };
@@ -26,7 +27,6 @@ struct Level {
     const char* name;
     int count=3;
     Point pads[10];
-    Crossing sites[4];
     int sentinelHeading=0;
 };
 constexpr Level Levels[]={
@@ -56,6 +56,8 @@ struct Maze {
     Point ball=Start, velocity{};
     float health=100, time=0;
     int ramp=-1, pipe=-1, crossing=-1;
+    Crossing rampSite{}, pipeSite{};
+    Point landing{};
     bool usedRamp=false, usedPipe=false;
     float progress=0;
     Point direction{}, captureOrigin{};
@@ -68,14 +70,89 @@ struct Maze {
         return int(std::count(pad,pad+board().count,-1));
     }
     bool ready() const { return remaining()==0; }
-    void equip(int site,bool jump,const Supplies& stock) {
-        if(phase!=Phase::Build || site<0 || site>=4) return;
-        int& choice=jump?ramp:pipe;
-        int& other=jump?pipe:ramp;
-        if(choice==site) { choice=-1; return; }
-        if((jump?stock.ramps:stock.pipes)<=0) return;
-        if(other==site) other=-1;
-        choice=site;
+
+    const Crossing& activeSite() const { return crossing==0?rampSite:pipeSite; }
+    static float dot(Point a,Point b) { return a.x*b.x+a.y*b.y; }
+    static bool intersects(Box a,Box b) {
+        return a.x<=b.x+b.w && b.x<=a.x+a.w && a.y<=b.y+b.h && b.y<=a.y+a.h;
+    }
+    static Box corridor(Point a,Point b,float margin) {
+        return {std::min(a.x,b.x)-margin,std::min(a.y,b.y)-margin,
+                std::abs(a.x-b.x)+2*margin,std::abs(a.y-b.y)+2*margin};
+    }
+    // Swept lane from the center to a proposed entry or exit. Ignore only the wall this item spans.
+    bool clearLane(const Crossing& site,Point dir,float distance) const {
+        const Point center=site.center(), end=center+dir*distance;
+        const Box lane=corridor(center,end,20);
+        if(lane.x<0 || lane.y<0 || lane.x+lane.w>WorldWidth || lane.y+lane.h>WorldHeight) return false;
+        const auto& walls=board().walls;
+        for(int i=0;i<int(sizeof(walls)/sizeof(walls[0]));i++)
+            if(i!=site.wall && walls[i].w && intersects(walls[i],lane)) return false;
+        const Box bases=corridor(center,end,34);
+        for(int i:pad) if(i>=0 && bases.contains(board().pads[i])) return false;
+        return true;
+    }
+    float rampReach(const Crossing& site,Point dir,float desired) const {
+        if(clearLane(site,dir,desired)) return desired;
+        float lo=40, hi=desired;
+        for(int i=0;i<10;i++){
+            const float mid=(lo+hi)*.5f;
+            if(clearLane(site,dir,mid)) lo=mid; else hi=mid;
+        }
+        return lo;
+    }
+    bool towerPadAvailable(int index) const {
+        if(index<0 || index>=board().count+4) return false;
+        for(bool jump:{false,true}) {
+            if((jump?ramp:pipe)<0) continue;
+            const Crossing& site=jump?rampSite:pipeSite;
+            const Point c=site.center(), axis=site.axis();
+            const float back=jump?rampReach(site,axis*(-1),126):33;
+            const float forward=jump?rampReach(site,axis,126):33;
+            if(corridor(c-axis*back,c+axis*forward,34).contains(board().pads[index])) return false;
+        }
+        return true;
+    }
+    bool addonCandidate(Point at,bool jump,Crossing& out) const {
+        if(phase!=Phase::Build || at.x<0 || at.y<0 || at.x>WorldWidth || at.y>WorldHeight) return false;
+        const auto accepts=[&](const Crossing& site) {
+            const Crossing& other=jump?pipeSite:rampSite;
+            if((jump?pipe:ramp)>=0 && (other.center()-site.center()).length()<72) return false;
+            const float minDistance=jump?40.f:33.f;
+            return clearLane(site,site.axis(),minDistance) && clearLane(site,site.axis()*(-1),minDistance);
+        };
+        const auto& walls=board().walls;
+        bool nearWall=false;
+        float nearest=29;
+        for(int i=0;i<int(sizeof(walls)/sizeof(walls[0]));i++) {
+            const Box w=walls[i];
+            if(!w.w) continue;
+            const bool vertical=w.h>w.w;
+            const float along=vertical?at.y:at.x, start=vertical?w.y:w.x, length=vertical?w.h:w.w;
+            const float line=vertical?w.x+w.w*.5f:w.y+w.h*.5f;
+            const float d=std::abs((vertical?at.x:at.y)-line);
+            if(d>28 || along<start || along>start+length) continue;
+            nearWall=true;
+            if(d>=nearest || along<start+22 || along>start+length-22) continue;
+            const Crossing site=vertical?Crossing{line,at.y,1,0,i}:Crossing{at.x,line,0,1,i};
+            if(accepts(site)){ out=site; nearest=d; }
+        }
+        if(nearWall) return nearest<29;
+        for(bool vertical:{false,true}) {
+            const Crossing site{at.x,at.y,vertical?0.f:1.f,vertical?1.f:0.f,-1};
+            if(accepts(site)){ out=site; return true; }
+        }
+        return false;
+    }
+    bool placeAddon(Point at,bool jump,const Supplies& stock) {
+        Crossing site{};
+        if((jump?stock.ramps:stock.pipes)<=0 || !addonCandidate(at,jump,site)) return false;
+        (jump?rampSite:pipeSite)=site;
+        (jump?ramp:pipe)=jump?0:1;
+        return true;
+    }
+    void removeAddon(bool jump) {
+        if(phase==Phase::Build) (jump?ramp:pipe)=-1;
     }
     void place(int i) {
         if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
@@ -86,6 +163,7 @@ struct Maze {
             if(type(k)==Tower::Watchman) spin=-spin;
             return;
         }
+        if(!towerPadAvailable(i)) return;
         pad[selected]=i;
         for(int k=0;k<board().count;k++) if(pad[k]<0) { selected=k; break; }
     }
@@ -183,7 +261,7 @@ struct Maze {
         time+=dt;
         if(crossing>=0) {
             progress=std::min(1.f,progress+dt/crossingSeconds);
-            const Point center=board().sites[crossing].center();
+            const Point center=activeSite().center();
             if(sheltered()){
                 const Point mouth=center-direction*24;
                 if(pulling()){
@@ -193,8 +271,7 @@ struct Maze {
                     const float t=(progress-.25f)/.75f;
                     ball=mouth+direction*(48*t*(.4f+.6f*t));
                 }
-            } else if(airborne()) ball=captureOrigin+(center+direction*24-captureOrigin)*progress;
-            else ball=center+direction*(48*progress-24);
+            } else if(airborne()) ball=captureOrigin+(landing-captureOrigin)*progress;
             if(progress>=1) {
                 usedRamp|=airborne();
                 usedPipe|=sheltered();
@@ -220,20 +297,22 @@ struct Maze {
         };
         move(ball.x,velocity.x,WorldWidth);
         move(ball.y,velocity.y,WorldHeight);
-        // Only enter head-on. The 24-unit landing clears walls and tower bases.
-        for(int site=0;site<4;site++) {
-            const Crossing& gate=board().sites[site];
+        // Head-on engagement requires an installed add-on. Ordinary walls stay solid.
+        for(int site:{ramp,pipe}) {
+            if(site<0) continue;
+            const Crossing& gate=site==0?rampSite:pipeSite;
             Point d=ball-gate.center();
             Point axis=gate.axis();
             float along=d.x*axis.x+d.y*axis.y;
             float lateral=d.x*axis.y-d.y*axis.x;
             float speed=velocity.x*axis.x+velocity.y*axis.y;
-            if(std::abs(along)<=(site==pipe?31.f:24.f) && std::abs(lateral)<=14 && speed*along<0) {
+            if(std::abs(along)<=(site==1?31.f:25.f) && std::abs(lateral)<=10 && speed*along<0) {
                 crossing=site;
                 direction=axis*(along<0?1.f:-1.f);
                 progress=0;
                 captureOrigin=ball;
                 const float momentum=std::clamp((std::abs(speed)-25.f)/260.f,0.f,1.f);
+                if(airborne()) landing=gate.center()+direction*rampReach(gate,direction,74.f+52.f*momentum);
                 launchHeight=airborne()?27.f+62.f*momentum:0;
                 crossingSeconds=airborne()?.55f+.33f*momentum:sheltered()?.45f:.85f;
                 velocity={};

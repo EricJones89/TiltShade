@@ -56,7 +56,6 @@ void AShadeHUD::LoadStock()
             }
         }
     }
-    ChooseRamp=Stock.ramps>0;
 }
 
 void AShadeHUD::SaveStock()
@@ -133,7 +132,8 @@ void AShadeHUD::DrawHUD()
         ChapterArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Chapters.jpg"));
         WhiteArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/White.png"));
         WallArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Wall.png"));
-        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get()}){
+        FloorArt=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Street/Floors.jpg"));
+        for(UTexture2D* texture:{EquipmentArt.Get(),ChapterArt.Get(),TitleStreet.Get(),Street.Get(),LighthouseIcons.Get(),WallArt.Get(),FloorArt.Get()}){
             if(texture){texture->Filter=TF_Bilinear; texture->UpdateResource();}
         }
     }
@@ -169,11 +169,13 @@ void AShadeHUD::DrawHUD()
     }
     Point tap=layout.board({pointerX,pointerY});
     const Point worldTap=BoardMap::toWorld(tap);
+    const Supplies available{Stock.ramps,Stock.pipes,true};
     auto changeLevel=[&](int delta){
         int index=(Game.level+delta+LevelCount)%LevelCount;
         Game=Maze{};
         Game.level=index;
         Game.reset(false);
+        Drag=TowerDrag{}; GearDrag.cancel();
         Calibrated=false;
     };
 
@@ -182,8 +184,11 @@ void AShadeHUD::DrawHUD()
             if(LandscapeLayout::Previous.contains(tap)) changeLevel(-1);
             else if(LandscapeLayout::Next.contains(tap)) changeLevel(1);
             else if(LandscapeLayout::Chapter.contains(tap)) changeLevel(10-Game.level%10);
-            else if(LandscapeLayout::Ramp.contains(tap)) ChooseRamp=true;
-            else if(LandscapeLayout::Pipe.contains(tap)) ChooseRamp=false;
+            else if(LandscapeLayout::Ramp.contains(tap)){
+                if(GearDrag.begin(Game,true,true,worldTap,available)) GearDragTouch=touch;
+            } else if(LandscapeLayout::Pipe.contains(tap)){
+                if(GearDrag.begin(Game,false,true,worldTap,available)) GearDragTouch=touch;
+            }
             else if(LandscapeLayout::Play.contains(tap) && Game.ready()) {
                 Game.reset(true); Calibrated=false;
             } else {
@@ -193,25 +198,18 @@ void AShadeHUD::DrawHUD()
                         Drag.begin(Game,k,worldTap,true); DragTouch=touch; trayHit=true; break;
                     }
                 if(!trayHit && Box{0,0,800,400}.contains(tap)){
-                    // Prefer the closest of competing sockets and pads.
+                    // No sockets: pick up an already-placed upgrade or
+                    // place/move a lighthouse. New upgrades originate in the tray.
                     float nearest=45;
-                    int pad=-1, site=-1;
+                    int pad=-1;
                     for(int i=0;i<Game.board().count+4;i++){
-                        float distance=(worldTap-Game.board().pads[i]).length();
+                        const float distance=(worldTap-Game.board().pads[i]).length();
                         if(distance<nearest) { nearest=distance; pad=i; }
                     }
-                    for(int i=0;i<4;i++){
-                        float distance=(worldTap-Game.board().sites[i].center()).length();
-                        if(distance<nearest) { nearest=distance; site=i; }
-                    }
-                    if(site>=0){
-                        if(site==Game.ramp) Game.ramp=-1;
-                        else if(site==Game.pipe) Game.pipe=-1;
-                        else {
-                            Game.equip(site,ChooseRamp,Supplies{Stock.ramps,Stock.pipes,true});
-                            if(Game.ramp>=0 && Game.pipe<0 && Stock.pipes) ChooseRamp=false;
-                            else if(Game.pipe>=0 && Game.ramp<0 && Stock.ramps) ChooseRamp=true;
-                        }
+                    const float rampDist=Game.ramp>=0?(worldTap-Game.rampSite.center()).length():10000.f;
+                    const float pipeDist=Game.pipe>=0?(worldTap-Game.pipeSite.center()).length():10000.f;
+                    if(std::min(rampDist,pipeDist)<std::min(nearest,36.f)){
+                        if(GearDrag.begin(Game,rampDist<=pipeDist,false,worldTap,available)) GearDragTouch=touch;
                     } else if(pad>=0){
                         for(int k=0;k<Game.board().count;k++)
                             if(Game.pad[k]==pad) Drag.begin(Game,k,worldTap,false);
@@ -231,6 +229,19 @@ void AShadeHUD::DrawHUD()
             if(Game.phase==Phase::Won) changeLevel(1);
             else if(Game.phase==Phase::Paused) { Game.phase=Phase::Run; Calibrated=false; }
             else if(Game.phase==Phase::Run) Calibrated=false;
+        }
+    }
+    if(GearDrag.active){
+        auto finishGear=[&](){
+            const Point drop=BoardMap::toView(GearDrag.cursor);
+            const bool overTray=LandscapeLayout::Ramp.contains(drop) || LandscapeLayout::Pipe.contains(drop);
+            GearDrag.release(Game,available,Box{0,0,800,400}.contains(drop),overTray);
+        };
+        if(GearDragTouch && !touch) finishGear();
+        else if(!GearDragTouch && !mouseValid) GearDrag.cancel();
+        else {
+            GearDrag.update(Game,worldTap);
+            if(!down) finishGear();
         }
     }
     if(Drag.tower>=0){
@@ -263,7 +274,6 @@ void AShadeHUD::DrawHUD()
         Stock.finish(Game.level,Game.usedRamp,Game.usedPipe,now);
         if(!Stock.ramps) Game.ramp=-1;
         if(!Stock.pipes) Game.pipe=-1;
-        ChooseRamp=Stock.ramps>0;
         SaveStock();
     }
 
@@ -346,11 +356,15 @@ void AShadeHUD::DrawHUD()
     }
     box({-5,-5,810,5},edge); box({-5,400,810,5},edge);
     box({-5,0,5,400},edge); box({800,0,5,400},edge);
-    box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,ChapterArt ? .61f : Street ? .80f : 1.f));
-    // Small inlaid seams on the road. They are intentionally dim and never
-    // encroach on UI or obscure the hazard overlay.
-    for(int x=20;x<800;x+=80) line({float(x),0},{float(x),400},C(.018,.022,.025,.18),.7f);
-    for(int y=40;y<400;y+=80) line({0,float(y)},{800,float(y)},C(.018,.022,.025,.18),.7f);
+    if(FloorArt){
+        // Chapter-specific flat floor surfaces: no decorative props within
+        // the navigable area that could be mistaken for collision objects.
+        const float u=(chapter%2)*.5f,v=(chapter/2)*(1.f/3.f);
+        const float du=3.f/FloorArt->GetSizeX(),dv=3.f/FloorArt->GetSizeY();
+        DrawTexture(FloorArt.Get(),ox,oy,800*s,400*s,u+du,v+dv,.5f-2*du,1.f/3.f-2*dv,
+            C::White,BLEND_Translucent,1.f,false,(Game.level%2)?180.f:0.f,FVector2D(.5,.5));
+        box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,.24f));
+    } else box({0,0,800,400},C(road[chapter].R,road[chapter].G,road[chapter].B,ChapterArt ? .61f : Street ? .80f : 1.f));
     // Chapter-specific perimeter treatment, preserving all collision geometry.
     for(int x=5;x<795;x+=25){
         if(chapter==0 || chapter==2 || chapter==5) box({float(x),-4,10,3},edge);
@@ -422,13 +436,18 @@ void AShadeHUD::DrawHUD()
             Canvas->DrawItem(item);
         } else Canvas->K2_DrawTriangle(nullptr,mesh);
     }
+    // Batch shadow silhouettes first so adjoining wall sections read as
+    // continuous structures, not a row of separately shadowed tiles.
+    for(Box worldWall:Levels[Game.level].walls) if(worldWall.w && worldWall.h){
+        const Box shadow=BoardMap::toView(worldWall);
+        box({shadow.x+2.5f,shadow.y+3.f,shadow.w,shadow.h},C(.002,.004,.006,.58f));
+    }
     for(Box worldWall:Levels[Game.level].walls) if(worldWall.w && worldWall.h){
         const Box wall=BoardMap::toView(worldWall);
         const bool horizontal=wall.w>=wall.h;
         const Point center{wall.x+wall.w*.5f,wall.y+wall.h*.5f};
         // A crisp silhouette and low cast shadow stay just outside the real
         // collision footprint. The art is rotated, not stretched sideways.
-        box({wall.x+1.7f,wall.y+2.2f,wall.w,wall.h},C(.002,.004,.006,.78f));
         box(wall,C(.072,.092,.112));
         if(WallArt){
             const float length=horizontal?wall.w:wall.h,thickness=horizontal?wall.h:wall.w;
@@ -439,7 +458,7 @@ void AShadeHUD::DrawHUD()
         }
         // One thin continuous rim, consistent on all backgrounds. No
         // overhanging masonry or hazard stripes that obscure the path.
-        const C rim(.56,.62,.66);
+        const C rim(.53f+.16f*edge.R,.58f+.15f*edge.G,.61f+.14f*edge.B);
         if(horizontal){
             box({wall.x,wall.y,wall.w,1.f},rim);
             box({wall.x,wall.y+wall.h-1,wall.w,1.f},C(.035,.055,.072));
@@ -483,34 +502,19 @@ void AShadeHUD::DrawHUD()
             }
         }
     };
-    for(int i=0;i<4;i++){
-        Point center=BoardMap::toView(stage.sites[i].center()),axis=stage.sites[i].axis(),side{-axis.y,axis.x};
-        if(i!=Game.ramp && i!=Game.pipe){
-            // Bare crossings are valid slow passages, not locked walls.
-            // Mark their usable direction even when the player equips nothing.
-            line(center-axis*(25*mapScale),center+axis*(25*mapScale),C(.23,.32,.35),25*mapScale);
-            line(center-axis*(25*mapScale),center+axis*(25*mapScale),ink,19*mapScale);
-            for(float sign:{-1.f,1.f}){
-                const Point tip=center+axis*(sign*20*mapScale),inner=center+axis*(sign*12*mapScale);
-                line(tip,inner+side*(5*mapScale),C(.42,.67,.64),1.5f);
-                line(tip,inner-side*(5*mapScale),C(.42,.67,.64),1.5f);
-            }
-            if(build){
-                disc(center,14*mapScale,ink); circle(center,14*mapScale,mint);
-                line(center-axis*(8*mapScale),center+axis*(8*mapScale),mint,2);
-                line(center-side*(8*mapScale),center+side*(8*mapScale),mint,2);
-            }
-        } else {
-            crossingArt(center,axis,i==Game.ramp,mapScale);
-            const float orientation=std::atan2(axis.y,axis.x)*180.f/Pi;
-            equipment(i==Game.ramp?6:7,center,60.f*mapScale,orientation+(i==Game.ramp?29.f:0.f));
-            if(build) circle(center,18*mapScale,i==Game.ramp?gold:cyan);
-            if(i==Game.pipe && Game.pulling()){
-                const float pulse=16.f+8.f*std::sin(Game.time*12);
-                circle(center,pulse*mapScale,cyan);
-            }
+    // Draw only objects the player actually placed, with no preset socket marks.
+    auto placedAddon=[&](const Crossing& site,bool jump){
+        const Point center=BoardMap::toView(site.center()),axis=site.axis();
+        const float orientation=std::atan2(axis.y,axis.x)*180.f/Pi;
+        crossingArt(center,axis,jump,mapScale);
+        equipment(jump?6:7,center,66.f*mapScale,orientation+(jump?29.f:0.f));
+        if(!jump && Game.pulling()){
+            const float pulse=16.f+8.f*std::sin(Game.time*12);
+            circle(center,pulse*mapScale,cyan);
         }
-    }
+    };
+    if(Game.ramp>=0 && !(GearDrag.active && GearDrag.moving && GearDrag.jump)) placedAddon(Game.rampSite,true);
+    if(Game.pipe>=0 && !(GearDrag.active && GearDrag.moving && !GearDrag.jump)) placedAddon(Game.pipeSite,false);
     const Point startMarker=BoardMap::toView(Start),exitMarker=BoardMap::toView(Goal);
     if(build){
         circle(startMarker,20*mapScale,C(.31,.47,.46));
@@ -633,16 +637,23 @@ void AShadeHUD::DrawHUD()
             const int units=jump?Stock.ramps:Stock.pipes;
             const bool equipped=(jump?Game.ramp:Game.pipe)>=0;
             const Box b=jump?LandscapeLayout::Ramp:LandscapeLayout::Pipe;
-            card(b,ChooseRamp==jump,units>0);
+            card(b,GearDrag.active && GearDrag.jump==jump,units>0);
             const Point itemPosition{b.x+b.w*.5f,b.y+46};
             if(!equipment(jump?6:7,itemPosition,83,0.f)) crossingArt(itemPosition,{1,0},jump,1.5f);
             centered(jump?TEXT("Ramp"):TEXT("Pipe"),{b.x,b.y+78,b.w,25},units?cream:muted,1.45f);
             chip({b.x+b.w-35,b.y+5,30,19},FString::Printf(TEXT("%d"),units),units>0);
-            if(equipped) chip({b.x+6,b.y+5,76,19},TEXT("EQUIPPED"),true);
+            if(equipped) chip({b.x+6,b.y+5,76,19},TEXT("PLACED"),true);
+            else if(units>0) chip({b.x+6,b.y+5,48,19},TEXT("DRAG"),false);
         }
         const Box refill=LandscapeLayout::Refill;
         card(refill);
-        if(Stock.needsRefill()){
+        if(GearDrag.active){
+            const Point drop=BoardMap::toView(GearDrag.cursor);
+            const bool remove=!GearDrag.fromTray && (LandscapeLayout::Ramp.contains(drop) || LandscapeLayout::Pipe.contains(drop));
+            centered(remove?TEXT("DROP TO REMOVE"):GearDrag.valid?TEXT("DROP TO PLACE"):TEXT("DRAG TO PLACE"),
+                {refill.x,refill.y+12,refill.w,27},GearDrag.valid || remove?mint:cream,1.25f);
+            centered(remove?TEXT("Returns to stock"):TEXT("Clear floor or wall"),{refill.x,refill.y+40,refill.w,30},muted,1.12f);
+        } else if(Stock.needsRefill()){
             const int remaining=static_cast<int>(Stock.nextSupplyIn(now));
             centered(TEXT("NEXT SUPPLY"),{refill.x,refill.y+7,refill.w,23},muted,1.15f);
             centered(FString::Printf(TEXT("%02d:%02d"),remaining/60,remaining%60),
@@ -687,6 +698,28 @@ void AShadeHUD::DrawHUD()
                     {190,240,420,30},cream,1.3f);
             }
         }
+    }
+    if(GearDrag.active && GearDrag.moving){
+        const Point center=BoardMap::toView(GearDrag.valid?GearDrag.candidate.center():GearDrag.cursor);
+        const Point axis=GearDrag.valid?GearDrag.candidate.axis():Point{1,0};
+        const float heading=std::atan2(axis.y,axis.x)*180.f/Pi;
+        const C mark=GearDrag.valid?mint:hot;
+        if(GearDrag.valid && GearDrag.jump){
+            // A temporary maximum-reach guide makes the longer ramp launch
+            // legible without adding any permanent placement sockets.
+            for(float sign:{-1.f,1.f}){
+                const Point dir=axis*sign;
+                const float reach=Game.rampReach(GearDrag.candidate,dir,126.f)*mapScale;
+                for(float dist=22*mapScale;dist<reach-3;dist+=10){
+                    line(center+dir*dist,center+dir*std::min(dist+5.f,reach),C(.32,.68,.58),1.4f);
+                }
+                circle(center+dir*reach,4.2f,mint);
+            }
+        }
+        const C ghostTint=GearDrag.valid?C(1,1,1,.70f):C(1,.34f,.30f,.70f);
+        if(!equipment(GearDrag.jump?6:7,center,75.f*mapScale,heading+(GearDrag.jump?29.f:0.f),ghostTint))
+            crossingArt(center,axis,GearDrag.jump,mapScale);
+        circle(center,25*mapScale,mark);
     }
     if(Drag.moving){
         if(Drag.target>=0) circle(BoardMap::toView(stage.pads[Drag.target]),25*mapScale,mint);

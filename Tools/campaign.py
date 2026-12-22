@@ -47,7 +47,7 @@ def values(items):
 
 boards=[]
 routes=[]
-guide=['# TILTSHADE campaign','', 'Every maze uses a 12 × 6 grid. Three crossing sockets lie on the reference route and a fourth opens an alternate passage. All four are traversable without supplies; optionally equip one ramp and one pipe. Every Sentinel heading is fixed using the level’s intended foundation, reference route and walls.']
+guide=['# TILTSHADE campaign','', 'Every maze uses a 12 × 6 grid. Three staggered open passages connect the maze. Walls are solid; place a ramp or pipe at any suitable wall or clear floor for optional shortcuts. Every Sentinel heading is fixed using the level’s intended foundation, reference route and walls.']
 seen=set()
 for chapter,(region,names) in enumerate(chapters):
     guide+=['',f'## {region}', '', '| Stage | Inventory | Fixed Sentinel heading |','| --- | --- | --- |']
@@ -55,7 +55,7 @@ for chapter,(region,names) in enumerate(chapters):
         n=10*chapter+j+1
         inventory=[towers[int(i)] for i in mixes[chapter].split()[j]]
 
-        rng=random.Random(16000+n)
+        rng=random.Random(26000+n)
         for attempt in range(4000):
             columns = [rng.randrange(1,4), rng.randrange(4,7), rng.randrange(7,11)]
             gaps = [rng.randrange(4,6), rng.randrange(0,2), rng.randrange(3,6)]
@@ -65,16 +65,27 @@ for chapter,(region,names) in enumerate(chapters):
                        for y in range(HEIGHT) if y != gap]
             candidates = [edge for edge in edges if edge not in blocked
                           and edge not in [((x,y),(x+1,y)) for x,y in zip(columns,gaps)]]
-            blocked += rng.sample(candidates, 11+chapter*3+j%3)
+            # Each district gives the staggered streets a distinct plan: bent walls,
+            # enclosed courts with one exit, or offset horizontal side alleys.
+            motifs=[]
+            for k,x in enumerate(columns):
+                side=1 if (j+k)%2 else -1
+                row=max(1,min(5,gaps[k]+(1 if j%2 else -1)))
+                if (chapter+j)%3==0:
+                    arms=[(x+side*i,row) for i in range(2)]
+                elif (chapter+j)%3==1:
+                    arms=[(x+side*i,row) for i in range(3)] + [(x+side*i,row+side) for i in range(2)]
+                else:
+                    arms=[(x+side*(i+1),row) for i in range(3)]
+                motifs.extend(((u,v-1),(u,v)) for u,v in arms if 0<=u<WIDTH and 1<=v<HEIGHT)
+            motifs=[e for e in dict.fromkeys(motifs) if e in candidates]
+            blocked += motifs
+            pool=[e for e in candidates if e not in motifs]
+            blocked += rng.sample(pool, max(0,11+chapter*3+j%3-len(motifs)))
             route=path(set(blocked))
             if route and 23+chapter <= len(route) <= 37+chapter and tuple(route) not in seen: break
         else: raise ValueError(n)
         seen.add(tuple(route))
-        # Three offset chokepoints need a crossing; one additional socket opens a shortcut.
-        gates=[((x,y),(x+1,y)) for x,y in zip(columns,gaps)]
-        sites=gates+rng.sample(blocked,1)
-        rng.shuffle(sites)
-        blocked.extend(gates)
         walls=[]
         for (x,y),(u,v) in blocked:
             walls.append((100*u-8,100*y,16,100) if x!=u else (100*x,100*v-8,100,16))
@@ -133,9 +144,8 @@ for chapter,(region,names) in enumerate(chapters):
         heading_names=['E','SE','S','SW','W','NW','N','NE']
         heading_label=heading_names[sentinel_heading] if 'Sentinel' in inventory else '—'
         guide.append(f'| {n:02} · {name} | {", ".join(inventory)} | {heading_label} |')
-        sockets=[((x+u)*50+50,(y+v)*50+50,u-x,v-y) for (x,y),(u,v) in sites]
         types=','.join('Tower::'+t for t in inventory)
-        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads)) + ',\n     '+values(sockets)+','+str(sentinel_heading)+'},')
-        routes.append('    {'+str(sites.index(gates[0]))+','+str(sites.index(gates[1]))+','+values(map(point,route))+'},')
+        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads))+','+str(sentinel_heading)+'},')
+        routes.append('    {'+values(map(point,route))+'},')
 for filename,lines in [('Source/TiltShade/Campaign.inl',boards),('Tests/Routes.inl',routes),('Campaign.md',guide)]:
     Path(filename).write_text('\n'.join(lines)+'\n')

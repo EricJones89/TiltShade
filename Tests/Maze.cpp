@@ -72,11 +72,9 @@ int main(){
     assert(stock.ramps==3 && stock.pipes==2 && !stock.nextRamp);
     stock.finish(false,false);
     assert(stock.ramps==3 && stock.pipes==3 && stock.nextRamp);
-    m.equip(1,true,{0,0,true}); assert(m.ramp==-1);
-    m.equip(1,true,stock); m.equip(2,false,stock);
-    m.equip(2,false,stock); assert(m.pipe==-1);
+    assert(!m.placeAddon({10,10},true,{0,0,true}));
     m.reset(true);
-    m.equip(0,true,stock); assert(m.ramp==1);
+    assert(!m.placeAddon({300,300},true,stock));
     // Check the actual fixed beam rather than coordinates from an old maze.
     Maze lightCheck;
     lightCheck.place(0);
@@ -100,7 +98,7 @@ int main(){
     m.reset(true);
     m.phase=Phase::Paused; m.step({1,0},.01f);
     assert(m.time==0 && m.ball.x==50);
-    struct Route { int ramp,pipe; Point points[72]; };
+    struct Route { Point points[72]; };
     static_assert(LevelCount==60);
     static_assert(WorldWidth==1200 && WorldHeight==600);
     Maze twins;
@@ -119,25 +117,23 @@ int main(){
 #include "Routes.inl"
     };
     static_assert(sizeof(routes)/sizeof(routes[0])==LevelCount);
+    int longerJumps=0, longLandings=0, floorPlacements=0;
     for(int i=0;i<LevelCount;i++){
         Maze setup;
         setup.level=i;
         auto& route=routes[i].points;
-        setup.equip(routes[i].ramp,true,stock);
-        setup.equip(routes[i].pipe,false,stock);
         auto& board=setup.board();
-        int routeLength=0,routeGates=0,wallCount=0;
+        int routeLength=0,wallCount=0;
         while(routeLength<72 && route[routeLength].x>0) ++routeLength;
         assert(routeLength>=23+i/10 && routeLength<=37+i/10);
         assert((route[0]-Start).length()<.01f && (route[routeLength-1]-Goal).length()<.01f);
         for(int j=1;j<routeLength;j++){
             assert(std::abs((route[j]-route[j-1]).length()-100.f)<.01f);
             const Point center=(route[j]+route[j-1])*.5f;
-            for(auto socket:board.sites) if((socket.center()-center).length()<.01f) ++routeGates;
+            for(auto wall:board.walls) if(wall.w) assert(!wall.contains(center));
         }
-        assert(routeGates==3);
         for(auto wall:board.walls) if(wall.w) ++wallCount;
-        assert(wallCount>=29+3*(i/10) && wallCount<=64);
+        assert(wallCount>=26+3*(i/10) && wallCount<=64);
         for(int j=0;j<board.count+4;j++){
             Point p=board.pads[j];
             for(auto wall:board.walls) assert(!wall.contains(p));
@@ -147,36 +143,64 @@ int main(){
             if(!onRoute) setup.place(j);
         }
         assert(setup.ready());
-        for(int site:{setup.ramp,setup.pipe}) for(float sign:{-1.f,1.f}) {
-            Maze check=setup;
-            check.reset(true);
-            auto gate=board.sites[site];
-            Point direction=gate.axis()*sign;
-            check.ball=gate.center()-direction*25;
-            check.velocity=direction*150;
-            check.step(direction,1.f/120);
-            assert(check.crossing==site);
-            if(site==setup.pipe) assert(check.pulling());
-            float peak=0;
-            for(int tick=0;tick<115 && check.crossing>=0;tick++){
-                check.step({},1.f/120);
-                peak=std::max(peak,check.airHeight());
+        for(int x=50;x<WorldWidth;x+=100) {
+            bool floor=false;
+            for(int y=50;y<WorldHeight;y+=100) {
+                Crossing candidate{};
+                if(setup.addonCandidate({float(x),float(y)},true,candidate) && candidate.wall<0) {
+                    ++floorPlacements;
+                    floor=true;
+                    break;
+                }
             }
-            assert((peak>45)==(site==setup.ramp));
-            if(site==setup.ramp){
-                Maze slow=setup; slow.reset(true);
-                slow.ball=gate.center()-direction*23.5f; slow.velocity=direction*35;
-                slow.step(direction,1.f/120);
-                assert(slow.airborne() && slow.launchHeight<peak && slow.crossingSeconds>=.55f && check.crossingSeconds>slow.crossingSeconds);
-            }
-            assert(check.crossing==-1);
-            assert((check.ball-gate.center()-direction*24).length()<.01f);
-            check.reset(true);
-            assert(check.ramp==setup.ramp && check.pipe==setup.pipe);
+            if(floor) break;
         }
-        for(bool supplied:{true,false}){
-            Maze initial=setup;
-            if(!supplied) setup.ramp=setup.pipe=-1;
+        for(bool jump:{true,false}) {
+            Maze crossing=setup;
+            bool located=false;
+            for(const Box wall:board.walls) {
+                if(!wall.w) continue;
+                // Deliberately off-grid positions, not the old centered sockets.
+                for(float offset:{-4.f,4.f}) {
+                    const Point at{wall.x+wall.w*.5f+(wall.w>wall.h?offset:0),
+                                   wall.y+wall.h*.5f+(wall.h>wall.w?offset:0)};
+                    if(crossing.placeAddon(at,jump,stock)){ located=true; break; }
+                }
+                if(located) break;
+            }
+            assert(located);
+            const Crossing gate=jump?crossing.rampSite:crossing.pipeSite;
+            assert(gate.wall>=0);
+            const Point center=gate.center(), direction=gate.axis();
+            Maze blocked=setup; blocked.reset(true); blocked.ball=center-direction*26;
+            for(int step=0;step<24;step++) blocked.step(direction,1.f/120);
+            assert(blocked.crossing<0 && Maze::dot(blocked.ball-center,direction)<0);
+            const auto cross=[&](float speed) {
+                Maze run=crossing; run.reset(true);
+                run.ball=center-direction*23.5f; run.velocity=direction*speed;
+                run.step(direction,1.f/120);
+                assert(jump?run.airborne():run.pulling());
+                for(int tick=0;tick<115 && run.crossing>=0;tick++) {
+                    run.step({},1.f/120);
+                    if(run.sheltered() && !run.pulling()) assert(run.damage()==0);
+                }
+                assert(run.crossing<0 && (jump?run.usedRamp:run.usedPipe));
+                return run;
+            };
+            const Maze fast=cross(300);
+            assert(Maze::dot(fast.ball-center,direction)>=(jump?40.f:23.f));
+            if(jump) {
+                const Maze slow=cross(35);
+                assert(fast.launchHeight>slow.launchHeight && fast.crossingSeconds>slow.crossingSeconds);
+                const float gain=Maze::dot(fast.ball-slow.ball,direction);
+                assert(gain>=-.1f);
+                longerJumps+=gain>5;
+                longLandings+=Maze::dot(fast.ball-center,direction)>70;
+            }
+            crossing.removeAddon(jump);
+            assert((jump?crossing.ramp:crossing.pipe)<0);
+        }
+        {
             float best=0;
             {
                 for(int attempt=0;attempt<32 && best<30;attempt++){
@@ -199,12 +223,13 @@ int main(){
                             if(d.length()<4 && run.velocity.length()<12) break;
                         }
                     }
-                    if(run.phase==Phase::Won && jumped==supplied && tunneled==supplied && run.usedRamp==supplied && run.usedPipe==supplied) best=std::max(best,run.health);
+                    if(run.phase==Phase::Won && !jumped && !tunneled && !run.usedRamp && !run.usedPipe) best=std::max(best,run.health);
                 }
             }
-            printf("%d %s %s %.1f HP\n",i+1,board.name,supplied?"equipped":"empty",best);
+            printf("%d %s %s %.1f HP\n",i+1,board.name,"empty",best);
             assert(best>0);
-            setup=initial;
         }
     }
+    assert(floorPlacements==LevelCount && longerJumps>0 && longLandings>0);
+    printf("floor %d, longer %d, long landing %d\n",floorPlacements,longerJumps,longLandings);
 }

@@ -3,6 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "TowerDrag.h"
+#include "AddonDrag.h"
 #include "SupplyProgress.h"
 #include "ShadeMode.generated.h"
 
@@ -35,6 +36,8 @@ private:
     TObjectPtr<UTexture2D> WhiteArt;
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> WallArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> FloorArt;
     bool ShowingTitle=true;
     bool TriedStreet=false;
     void DrawTitleScreen();
@@ -42,11 +45,12 @@ private:
     Shade::SupplyProgress Stock;
     int LastReward=0;
     int64 LastSupplyRefresh=0;
-    bool ChooseRamp=true, SaveFailed=false;
+    bool SaveFailed=false;
     void LoadStock();
     void SaveStock();
     Shade::TowerDrag Drag;
-    bool DragTouch=false;
+    Shade::AddonDrag GearDrag;
+    bool DragTouch=false,GearDragTouch=false;
     bool Held=false, Calibrated=false;
     FVector Neutral=FVector::ZeroVector;
 };
