@@ -3,6 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "TowerDrag.h"
+#include "SupplyProgress.h"
 #include "ShadeMode.generated.h"
 
 UCLASS()
@@ -30,7 +31,9 @@ private:
     bool TriedStreet=false;
     void DrawTitleScreen();
     Shade::Maze Game;
-    Shade::Supplies Stock;
+    Shade::SupplyProgress Stock;
+    int LastReward=0;
+    int64 LastSupplyRefresh=0;
     bool ChooseRamp=true, SaveFailed=false;
     void LoadStock();
     void SaveStock();
