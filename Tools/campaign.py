@@ -1,5 +1,6 @@
 """Bake deterministic boards and reference paths. Run from the repository root."""
 import random
+import math
 from pathlib import Path
 
 chapters = [
@@ -46,16 +47,15 @@ def values(items):
 
 boards=[]
 routes=[]
-guide=['# TILTSHADE campaign','', 'Every maze uses a 12 × 6 grid. Three crossing sockets lie on the reference route and a fourth opens an alternate passage. All four are traversable without supplies; optionally equip one ramp and one pipe.']
+guide=['# TILTSHADE campaign','', 'Every maze uses a 12 × 6 grid. Three crossing sockets lie on the reference route and a fourth opens an alternate passage. All four are traversable without supplies; optionally equip one ramp and one pipe. Every Sentinel heading is fixed using the level’s intended foundation, reference route and walls.']
 seen=set()
 for chapter,(region,names) in enumerate(chapters):
-    guide+=['',f'## {region}', '', '| Stage | Inventory |','| --- | --- |']
+    guide+=['',f'## {region}', '', '| Stage | Inventory | Fixed Sentinel heading |','| --- | --- | --- |']
     for j,name in enumerate(names.split('|')):
         n=10*chapter+j+1
         inventory=[towers[int(i)] for i in mixes[chapter].split()[j]]
-        guide.append(f'| {n:02} · {name} | {", ".join(inventory)} |')
 
-        rng=random.Random(6000+n)
+        rng=random.Random(16000+n)
         for attempt in range(4000):
             columns = [rng.randrange(1,4), rng.randrange(4,7), rng.randrange(7,11)]
             gaps = [rng.randrange(4,6), rng.randrange(0,2), rng.randrange(3,6)]
@@ -85,11 +85,57 @@ for chapter,(region,names) in enumerate(chapters):
             shielding=sum(tuple(sorted((cell,near))) in blocked_set for near in neighbors[cell])
             distance=min(sum(abs(a-b) for a,b in zip(cell,target)) for target in route)
             return min(distance,4)*3+shielding*2
-        pads=sorted(off,key=safety,reverse=True)[:len(inventory)]+rng.sample(route[1:-1],4)
-        rng.shuffle(pads)
+        safe_pads=sorted(off,key=safety,reverse=True)[:len(inventory)]
+        sentinel_heading=0
+        if 'Sentinel' in inventory:
+            route_samples=[]
+            for a,b in zip(route,route[1:]):
+                x,y=point(a)
+                u,v=point(b)
+                route_samples.extend((x+(u-x)*t/10,y+(v-y)*t/10) for t in range(10))
+            def visible(origin,target):
+                dx,dy=(t-o for o,t in zip(origin,target))
+                for x,y,w,h in walls:
+                    lo,hi=0,1
+                    for o,d,l,s in zip(origin,(dx,dy),(x,y),(w,h)):
+                        if not d:
+                            if not l <= o <= l+s: break
+                            continue
+                        a,b=sorted(((l-o)/d,(l+s-o)/d))
+                        lo,hi=max(lo,a),min(hi,b)
+                        if lo>hi: break
+                    else: return False
+                return True
+            exposure_target=3+chapter
+            best=None
+            for cell in off:
+                if cell not in safe_pads:
+                    if min(sum(abs(a-b) for a,b in zip(cell,target)) for target in route)>3:
+                        continue
+                origin=point(cell)
+                directions=[]
+                for x,y in route_samples:
+                    dx,dy=x-origin[0],y-origin[1]
+                    if math.hypot(dx,dy)<=255*(1+.02*chapter) and visible(origin,(x,y)):
+                        directions.append(math.atan2(dy,dx))
+                for heading in range(8):
+                    hits=sum(math.cos(angle-heading*math.pi/4)>=math.cos(math.pi/8) for angle in directions)
+                    if hits==0 or hits>18: continue
+                    score=(abs(hits-exposure_target),-safety(cell))
+                    if best is None or score<best[0]:
+                        best=(score,cell,heading)
+            if best is None:
+                raise ValueError(f'Stage {n} has no suitable Sentinel exposure')
+            _,sentinel_pad,sentinel_heading=best
+            safe_pads=[c for c in safe_pads if c!=sentinel_pad][:len(inventory)-1]
+            safe_pads.insert(inventory.index('Sentinel'),sentinel_pad)
+        pads=safe_pads+rng.sample(route[1:-1],4)
+        heading_names=['E','SE','S','SW','W','NW','N','NE']
+        heading_label=heading_names[sentinel_heading] if 'Sentinel' in inventory else '—'
+        guide.append(f'| {n:02} · {name} | {", ".join(inventory)} | {heading_label} |')
         sockets=[((x+u)*50+50,(y+v)*50+50,u-x,v-y) for (x,y),(u,v) in sites]
         types=','.join('Tower::'+t for t in inventory)
-        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads)) + ',\n     '+values(sockets)+'},')
+        boards.append('    {{'+types+'},\n     '+values(walls)+',\n     "'+name+'",'+str(len(inventory))+','+values(map(point,pads)) + ',\n     '+values(sockets)+','+str(sentinel_heading)+'},')
         routes.append('    {'+str(sites.index(gates[0]))+','+str(sites.index(gates[1]))+','+values(map(point,route))+'},')
 for filename,lines in [('Source/TiltShade/Campaign.inl',boards),('Tests/Routes.inl',routes),('Campaign.md',guide)]:
     Path(filename).write_text('\n'.join(lines)+'\n')

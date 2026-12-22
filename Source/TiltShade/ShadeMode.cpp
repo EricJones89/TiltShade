@@ -486,8 +486,15 @@ void AShadeHUD::DrawHUD()
     for(int i=0;i<4;i++){
         Point center=BoardMap::toView(stage.sites[i].center()),axis=stage.sites[i].axis(),side{-axis.y,axis.x};
         if(i!=Game.ramp && i!=Game.pipe){
-            line(center-axis*(25*mapScale),center+axis*(25*mapScale),slate,25*mapScale);
+            // Bare crossings are valid slow passages, not locked walls.
+            // Mark their usable direction even when the player equips nothing.
+            line(center-axis*(25*mapScale),center+axis*(25*mapScale),C(.23,.32,.35),25*mapScale);
             line(center-axis*(25*mapScale),center+axis*(25*mapScale),ink,19*mapScale);
+            for(float sign:{-1.f,1.f}){
+                const Point tip=center+axis*(sign*20*mapScale),inner=center+axis*(sign*12*mapScale);
+                line(tip,inner+side*(5*mapScale),C(.42,.67,.64),1.5f);
+                line(tip,inner-side*(5*mapScale),C(.42,.67,.64),1.5f);
+            }
             if(build){
                 disc(center,14*mapScale,ink); circle(center,14*mapScale,mint);
                 line(center-axis*(8*mapScale),center+axis*(8*mapScale),mint,2);
@@ -539,18 +546,39 @@ void AShadeHUD::DrawHUD()
         disc(p,17*mapScale,C(.14,.11,.09));
         circle(p,17*mapScale,Game.lit(k)?gold:edge);
         towerIcon(k,p,49*mapScale);
+        if(build && Game.type(k)==Tower::Sentinel){
+            // A locked heading is visible at planning time; moving the
+            // tower changes the pad but never changes this direction.
+            const float heading=Game.angle(k);
+            const Point arrowDir{std::cos(heading),std::sin(heading)},arrowSide{-arrowDir.y,arrowDir.x};
+            const Point tip=p+arrowDir*(32*mapScale),base=p+arrowDir*(23*mapScale);
+            line(base,tip,cream,2.2f);
+            line(tip,base+arrowSide*(5*mapScale),cream,2.2f);
+            line(tip,base-arrowSide*(5*mapScale),cream,2.2f);
+        }
         if(build && Game.selected==k) circle(p,21*mapScale,mint);
     }
     const C hot(.98,.24,.12),silver(.78,.84,.90);
     const Point ground=BoardMap::toView(Game.ball);
     const float lift=Game.airHeight()*mapScale;
     if(!Game.sheltered() || Game.pulling()){
-        disc(ground+Point{2,3}*mapScale,9*mapScale+lift*.07f,C(.005,.008,.014,.85f));
-        const Point marble=ground-Point{0,lift};
-        const float radius=10*mapScale+lift*.045f;
-        // The restrained halo keeps the smaller marble easy to find without
-        // changing the actual collision radius.
-        if(!Game.airborne()) circle(ground,10*mapScale+2.0f,C(.56,.75,.76));
+        const bool flying=Game.airborne();
+        disc(ground+Point{2,3}*mapScale,9*mapScale+lift*.075f,C(.005,.008,.014,.85f));
+        // Keep the projected sphere inside the board near the top edge,
+        // without hiding height: its scale and shadow still show the arc.
+        const float visualLift=flying?std::min(lift,std::max(0.f,ground.y-9.f)):0.f;
+        const Point marble=ground-Point{0,visualLift};
+        const float radius=10*mapScale+lift*.064f;
+        const float travelSpeed=Game.velocity.length();
+        const Point travelDir=flying?Game.direction:(travelSpeed>1.f?Game.velocity*(1.f/travelSpeed):Point{});
+        if(Game.phase==Phase::Run && (flying || travelSpeed>160.f)){
+            const float streak=flying?13.f:FMath::Clamp(travelSpeed*.036f,5.f,14.f);
+            // Two subtle translucent echoes indicate fast roll or launch.
+            // The actual ball's center and ground shadow remain unambiguous.
+            equipment(8,marble-travelDir*(streak*1.65f),radius*2.28f,0.f,C(.75,.86,1,.08f));
+            equipment(8,marble-travelDir*streak,radius*2.28f,0.f,C(.82,.91,1,.19f));
+        }
+        if(!flying) circle(ground,10*mapScale+2.0f,C(.56,.75,.76));
         if(!equipment(8,marble,radius*2.28f,0.f,Game.damage()>0?C(1,.56f,.35f):C::White)){
             disc(marble,radius,Game.damage()>0?hot:C(.22,.29,.34));
             disc(marble-Point{1.7f,2.0f},radius*.76f,Game.damage()>0?C(1,.55,.27):silver);
@@ -573,7 +601,7 @@ void AShadeHUD::DrawHUD()
     if(build){
         header(LandscapeLayout::LightsHeader,FString::Printf(TEXT("LIGHTS  %d/%d"),
             stage.count-Game.remaining(),stage.count),mint);
-        header(LandscapeLayout::SuppliesHeader,TEXT("SUPPLIES"),cream);
+        header(LandscapeLayout::SuppliesHeader,TEXT("OPTIONAL GEAR"),cream);
         // One continuous background per rail; the individual controls read
         // as a collection instead of separate decorative frames.
         box({-160,0,150,400},panel);
@@ -581,6 +609,7 @@ void AShadeHUD::DrawHUD()
         for(int i=0;i<stage.count;i++){
             const Box b=LandscapeLayout::tower(stage.count,i);
             const bool placed=Game.pad[i]>=0;
+            const bool fixedHeading=Game.type(i)==Tower::Sentinel;
             card(b,Game.selected==i,!placed);
             const C previewTint=placed?C(.56,.56,.56,1):C::White;
             if(stage.count==4){
@@ -589,13 +618,14 @@ void AShadeHUD::DrawHUD()
                 const float sz=std::min(68.f,b.h-14);
                 towerIcon(i,{b.x+38,b.y+b.h*.5f},sz,previewTint,true);
                 centered(names[int(Game.type(i))],{b.x+75,b.y+b.h*.5f-21,b.w-79,23},placed?muted:cream,1.15f);
-                chip({b.x+79,b.y+b.h*.5f+5,b.w-86,20},placed?TEXT("PLACED"):TEXT("1"),!placed);
+                chip({b.x+79,b.y+b.h*.5f+5,b.w-86,20},placed?TEXT("PLACED"):fixedHeading?TEXT("1 / FIXED"):TEXT("1"),!placed);
             } else {
                 const float sz=std::min(b.w-12,b.h-44);
                 towerIcon(i,{b.x+b.w*.5f,b.y+(b.h-26)*.5f+4},sz,previewTint,true);
                 centered(names[int(Game.type(i))],{b.x+2,b.y+b.h-25,b.w-4,22},placed?muted:cream,1.1f);
                 const float chipWidth=placed?std::min(64.f,b.w-12):27.f;
                 chip({b.x+b.w-chipWidth-5,b.y+5,chipWidth,17},placed?TEXT("PLACED"):TEXT("1"),!placed);
+                if(fixedHeading && (!placed || b.w>100)) chip({b.x+4,b.y+5,b.w>100?43.f:30.f,17},TEXT("FIXED"),false);
             }
         }
         for(int j=0;j<2;j++){

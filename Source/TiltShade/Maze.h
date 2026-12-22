@@ -27,6 +27,7 @@ struct Level {
     int count=3;
     Point pads[10];
     Crossing sites[4];
+    int sentinelHeading=0;
 };
 constexpr Level Levels[]={
 #include "Campaign.inl"
@@ -51,7 +52,7 @@ struct Maze {
     int level=0;
     const Level& board() const { return Levels[level]; }
     Tower type(int k) const { return Levels[level].inventory[k]; }
-    int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, aim=0, floodAim=0, spin=1, offset=0;
+    int pad[6]={-1,-1,-1,-1,-1,-1}, selected=0, floodAim=0, spin=1, offset=0;
     Point ball=Start, velocity{};
     float health=100, time=0;
     int ramp=-1, pipe=-1, crossing=-1;
@@ -80,7 +81,6 @@ struct Maze {
         if(phase!=Phase::Build || i<0 || i>=board().count+4) return;
         for(int k=0;k<board().count;k++) if(pad[k]==i) {
             selected=k;
-            if(type(k)==Tower::Sentinel) aim=(aim+1)%8;
             if(type(k)==Tower::Floodlight) floodAim=(floodAim+2)%8;
             if(type(k)==Tower::Twins) offset=(offset+1)%4;
             if(type(k)==Tower::Watchman) spin=-spin;
@@ -99,7 +99,9 @@ struct Maze {
     float angle(int k) const {
         if(type(k)==Tower::Watchman) return spin*time*Pi/4;
         if(type(k)==Tower::Twins) return (offset+time)*Pi/4;
-        return (type(k)==Tower::Floodlight?floodAim:aim)*Pi/4;
+        if(type(k)==Tower::Sentinel) return board().sentinelHeading*Pi/4;
+        if(type(k)==Tower::Floodlight) return floodAim*Pi/4;
+        return 0.f;
     }
     int iconFrame(int k) const {
         struct Clip { int start, count; };
@@ -113,7 +115,7 @@ struct Maze {
     }
     float iconRotation(int k) const {
         switch(type(k)){
-            case Tower::Sentinel: return aim*45.f;
+            case Tower::Sentinel: return board().sentinelHeading*45.f;
             case Tower::Floodlight: return floodAim*45.f;
             case Tower::Twins: return offset*45.f;
             default: return 0;
@@ -207,7 +209,7 @@ struct Maze {
         else if((ball-Goal).length()<26) phase=Phase::Won;
     }
     void roll(Point tilt,float dt) {
-        velocity=(velocity+tilt*(850*dt))*(1-4*dt);
+        velocity=(velocity+tilt*(1420*dt))*(1-3.8f*dt);
         auto move=[&](float& position,float& speed,float bound){
             float old=position;
             position+=speed*dt;
@@ -231,9 +233,9 @@ struct Maze {
                 direction=axis*(along<0?1.f:-1.f);
                 progress=0;
                 captureOrigin=ball;
-                const float momentum=std::clamp((std::abs(speed)-25.f)/170.f,0.f,1.f);
-                launchHeight=airborne()?11.f+34.f*momentum:0;
-                crossingSeconds=airborne()?.23f+.10f*momentum:sheltered()?.45f:.85f;
+                const float momentum=std::clamp((std::abs(speed)-25.f)/260.f,0.f,1.f);
+                launchHeight=airborne()?27.f+62.f*momentum:0;
+                crossingSeconds=airborne()?.55f+.33f*momentum:sheltered()?.45f:.85f;
                 velocity={};
                 return;
             }

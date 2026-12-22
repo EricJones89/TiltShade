@@ -7,8 +7,8 @@ A single-plane Unreal Engine 5.6 C++ prototype with a 1200 × 600 world (12 × 6
 Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport. On the title screen click or tap **Play** (or press Enter) to start First Light in placement mode.
 
 1. Select a maze with the arrows at each end of the board header. Tap the chapter name to jump to the next ten-stage chapter. Switching mazes clears placements.
-2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the left inventory to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
-3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe in the right inventory and tap a wall **+**. Tap an equipped crossing again to unequip it. Bare crossings take 0.85 seconds and leave the ball exposed.
+2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the left inventory to move it to an empty ring. Tap an adjustable installed tower to change it. Sentinel headings are level-designed and locked: tapping or moving a Sentinel never changes its heading. The inventory preview and placed arrow show that fixed direction. Four empty rings stay passable.
+3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe in the right inventory and tap a wall **+**. Tap an equipped crossing again to unequip it. Bare crossings are always usable and leave the ball exposed. Teal directional marks show the passage; the optional ramp or pipe is an upgrade, never a requirement.
 4. Press Play while holding the phone steady. Tilt or use arrow keys to reach the green exit. Approach the center of a crossing from either side. Steering resumes after landing or leaving the pipe.
 5. Tap Pause at the upper right to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.
 6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Scores are session-only.
@@ -19,7 +19,7 @@ Start with three ramps and three pipes. Each item regenerates every 30 minutes u
 
 | Tower | Behavior | Tap adjustment | HP per second |
 | --- | --- | --- | --- |
-| Sentinel | 45° cone | Turn 45° | 20 |
+| Sentinel | 45° cone | Fixed per level | 20 |
 | Watchman | Rotating 35° cone | Reverse sweep | 25 |
 | Beacon | Short circular light | Fixed | 20 |
 | Floodlight | Wide 120° cone | Turn 90° | 15 |
@@ -40,7 +40,7 @@ Run from the repository root with a C++17 compiler.
     g++ -std=c++17 -Wall -Wextra Tests/SupplyProgress.cpp -o /tmp/tiltshade-supply && /tmp/tiltshade-supply
     g++ -std=c++17 -Wall -Wextra Tests/LandscapeLayout.cpp -o /tmp/tiltshade-layout && /tmp/tiltshade-layout
 
-Tests exercise the portable simulation including 120 complete routes across all 60 expanded stages, with and without supplies; they also check route length, wall counts, and the three required crossings. Unreal compilation, HUD, touch input and device motion still need validation. A ramp launches the marble across a wall with simulated vertical height and exit speed based on entry momentum; light exposure still applies. A pipe captures an approaching marble just before its mouth, accelerates through the sheltered section, then ejects it at speed. All crossings remain on the same collision plane. Layout tests check several landscape screen sizes and side inventory hit areas. Supply tests verify offline refill, caps and first-clear rewards. The board uses 2D collision and ray casting.
+Tests exercise 120 complete routes across all 60 freshly regenerated stages, including all 60 with no ramps or pipes, using their intended tower foundations. They check route length, wall counts, required crossings, fixed Sentinel headings, stronger rolling response, and momentum-dependent airtime. Unreal compilation, HUD, touch input and device motion still need validation. A ramp has a momentum-dependent 0.55–0.88 second launch with up to 89 world units of simulated height, increased exit speed, and a soft motion trail; light exposure still applies. The rolling response uses stronger acceleration and preserves momentum between tilt changes. A pipe captures an approaching marble just before its mouth, accelerates through the sheltered section, then ejects it at speed. All crossings remain on the same collision plane. Layout tests check several landscape screen sizes and side inventory hit areas. Supply tests verify offline refill, caps and first-clear rewards. The board uses 2D collision and ray casting.
 
 See the [campaign guide](Campaign.md) for all six chapters. Run `python3 Tools/campaign.py` to regenerate stages 1–60 and their test paths.
 
