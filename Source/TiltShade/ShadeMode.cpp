@@ -72,7 +72,9 @@ void AShadeHUD::DrawHUD()
     float x=0,y=0;
     bool down=false;
     pc.GetInputTouchState(ETouchIndex::Touch1,x,y,down);
-    if(!down) down=pc.IsInputKeyDown(EKeys::LeftMouseButton) && pc.GetMousePosition(x,y);
+    const bool touch=down;
+    const bool mouseValid=!touch && pc.GetMousePosition(x,y);
+    if(mouseValid) down=pc.IsInputKeyDown(EKeys::LeftMouseButton);
     if(ShowingTitle){
         DrawTitleScreen();
         const float unit=FMath::Min(Canvas->SizeX/900.f,Canvas->SizeY/540.f);
@@ -111,8 +113,13 @@ void AShadeHUD::DrawHUD()
                 if(distance<nearest) { nearest=distance; site=i; }
             }
             if(site>=0) Game.cycle(site);
-            else if(pad>=0) Game.place(pad);
-            if(tap.y>405 && tap.x>=0 && tap.x<600) Game.selected=int(tap.x*Game.board().count/600);
+            else if(pad>=0){
+                for(int k=0;k<Game.board().count;k++)
+                    if(Game.pad[k]==pad) Drag.begin(Game,k,tap,false);
+                if(Drag.tower<0) Game.place(pad);
+            }
+            if(tap.y>405 && tap.x>=0 && tap.x<600) Drag.begin(Game,int(tap.x*Game.board().count/600),tap,true);
+            DragTouch=touch;
             if(tap.y>405 && tap.x>=600 && Game.ready()) { Game.reset(true); Calibrated=false; }
         } else if(tap.y< -140 && Game.phase==Phase::Run) {
             Game.phase=Phase::Paused;
@@ -124,6 +131,15 @@ void AShadeHUD::DrawHUD()
                 if(Game.phase==Phase::Paused) Game.phase=Phase::Run;
                 Calibrated=false;
             }
+        }
+    }
+    if(Drag.tower>=0){
+        // Touch release has no reliable coordinates. Retain its last contact.
+        if(DragTouch && !touch) Drag.release(Game);
+        else if(!DragTouch && !mouseValid) Drag=TowerDrag{};
+        else {
+            Drag.update(Game,tap);
+            if(!down) Drag.release(Game);
         }
     }
     Held=down;
@@ -169,15 +185,17 @@ void AShadeHUD::DrawHUD()
     box({-100,405,1000,2},gold);
     for(float edge:{0.f,400.f}) line({0,edge},{800,edge},gold,2);
     for(float edge:{0.f,800.f}) line({edge,0},{edge,400},gold,2);
+    Maze preview=Game;
+    if(Drag.moving) preview.pad[Drag.tower]=Drag.target;
     for(int i=0;i<stage.count+4;i++) circle(stage.pads[i],17,C(.53,.58,.53));
-    for(int k=0;k<stage.count;k++) if(Game.pad[k]>=0 && Game.lit(k)) {
-        Point p=stage.pads[Game.pad[k]];
+    for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0 && Game.lit(k)) {
+        Point p=stage.pads[preview.pad[k]];
         int rays=int(Game.width(k)*Game.range(k)/2);
         int beams=Game.type(k)==Tower::Twins?2:1;
         for(int beam=0;beam<beams;beam++) for(int j=0;j<=rays;j++){
             float a=Game.angle(k)+beam*Pi+Game.width(k)*(float(j)/rays-.5f);
             Point d{std::cos(a),std::sin(a)};
-            line(p,p+d*Game.reach(k,d),C(.42,.19,.035),2.4f);
+            line(p,p+d*preview.reach(k,d),C(.42,.19,.035),2.4f);
         }
     }
     for(Box b:Levels[Game.level].walls) if(b.w) {
@@ -218,8 +236,8 @@ void AShadeHUD::DrawHUD()
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
-    for(int k=0;k<stage.count;k++) if(Game.pad[k]>=0){
-        Point p=stage.pads[Game.pad[k]];
+    for(int k=0;k<stage.count;k++) if(preview.pad[k]>=0){
+        Point p=stage.pads[preview.pad[k]];
         box({p.x-12,p.y-12,24,24},ink);
         circle(p,16,Game.lit(k)?gold:slate);
         if(Game.phase==Phase::Build && Game.selected==k) circle(p,21,mint);
@@ -236,7 +254,7 @@ void AShadeHUD::DrawHUD()
         label(FString(UTF8_TO_TCHAR(stage.name)),225,-188,gold);
         label(Game.ramp<0?TEXT("Tap + to place a ramp"):
               Game.pipe<0?TEXT("Tap another + for a pipe"):
-              TEXT("Tap R to swap. Rings for towers"),445,-188,C::White);
+              TEXT("Drag lights to rings. Tap to turn"),445,-188,C::White);
 
         // Keep full-width touch targets even when six towers share the tray.
         for(int i=0;i<stage.count;i++){
@@ -280,5 +298,14 @@ void AShadeHUD::DrawHUD()
             label(won?(Game.level==LevelCount-1?TEXT("First maze"):TEXT("Next maze")):
                   paused?TEXT("Resume"):TEXT("Recenter"),350,425,mint);
         label(TEXT("Retry"),700,425,mint);
+    }
+    if(Drag.moving){
+        if(Drag.target>=0) circle(stage.pads[Drag.target],25,mint);
+        else {
+            Point ghost=Drag.cursor;
+            box({ghost.x-15,ghost.y-15,30,30},ink);
+            circle(ghost,19,gold);
+            label(symbols[int(Game.type(Drag.tower))],ghost.x-6,ghost.y-10,C::White);
+        }
     }
 }

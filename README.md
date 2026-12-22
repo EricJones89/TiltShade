@@ -7,7 +7,7 @@ A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws the board on the e
 Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport. On the title screen click or tap **Play** (or press Enter) to start First Light in placement mode.
 
 1. Select a maze with the arrows above the board. Tap the maze name to jump to the next ten-stage chapter. Switching mazes clears placements.
-2. Tap or click one ring per tower (three to six). The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
+2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the bottom row to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
 3. Tap a wall **+** for the gold ramp and another **+** for the blue pipe. Tap **R** to swap them. Tap **P** to remove the pipe. With both installed a spare **+** relocates the ramp. Both crossings are required to launch. Unused sites stay solid.
 4. Press Play while holding the phone steady. The moving lights restart at time zero. Tilt or use arrow keys to reach the green exit. Approach the center of either installed crossing from either side. Steering resumes after landing or leaving the pipe.
 5. Tap Pause at the top to freeze the maze. Recenter sets neutral tilt. Retry preserves placement. Rebuild returns to planning.

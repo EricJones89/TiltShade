@@ -1,8 +1,38 @@
 #include <cstdio>
-#include "../Source/TiltShade/Maze.h"
+#include "../Source/TiltShade/TowerDrag.h"
 #include <cassert>
 using namespace Shade;
 int main(){
+    for(int level=0;level<LevelCount;level++){
+        Maze game;
+        game.level=level;
+        TowerDrag drag;
+        const auto& board=game.board();
+        for(int i=0;i<board.count;i++){
+            drag.begin(game,i,{100,430},true);
+            drag.update(game,board.pads[i]);
+            assert(drag.target==i && game.pad[i]==-1);
+            drag.release(game);
+            assert(game.pad[i]==i);
+        }
+        for(Point invalid:{board.pads[1],Point{-10,-10}}){
+            drag.begin(game,0,board.pads[0],false);
+            drag.update(game,invalid);
+            drag.release(game);
+            assert(game.pad[0]==0 && game.pad[1]==1);
+        }
+        drag.begin(game,0,board.pads[0],false);
+        drag.update(game,board.pads[board.count]);
+        drag.release(game);
+        assert(game.pad[0]==board.count && game.aim==0 && game.spin==1);
+        drag.begin(game,0,board.pads[board.count],false);
+        drag.update(game,board.pads[board.count]+Point{3,4});
+        drag.release(game);
+        if(game.type(0)==Tower::Sentinel) assert(game.aim==1);
+        game.phase=Phase::Run;
+        drag.begin(game,0,{100,430},true);
+        assert(drag.tower==-1);
+    }
     Maze icons;
     icons.level=50; // All six tower types in atlas order
     icons.time=1;
