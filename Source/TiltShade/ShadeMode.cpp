@@ -24,7 +24,6 @@ AShadeMode::AShadeMode()
 }
 
 namespace {
-constexpr Shade::Box PlayButton{-125,91,250,76};
 UFont* MenuFont(){ return GEngine?GEngine->GetLargeFont():nullptr; }
 void SharpText(UCanvas* canvas,const FString& text,UFont* font,FLinearColor color,float px,float py,float scale,bool shadow=true)
 {
@@ -71,38 +70,50 @@ void AShadeHUD::SaveStock()
 
 void AShadeHUD::DrawTitleScreen()
 {
-    const float w=Canvas->SizeX, h=Canvas->SizeY;
-    const float unit=FMath::Min(w/900.f,h/540.f);
-    const float cx=w*.5f, cy=h*.5f;
-    const FLinearColor night(.006f,.012f,.022f), cream(1,.87f,.58f), amber(1,.48f,.045f);
+    using namespace Shade;
+    const float w=Canvas->SizeX,h=Canvas->SizeY;
+    const TitleLayout title(w,h);
+    const float unit=title.scale,cx=title.cx,cy=title.cy;
+    if(unit<=0) return;
+    const FLinearColor night(.006f,.012f,.022f), cream(.96f,.94f,.88f),
+        muted(.68f,.72f,.74f),amber(1,.64f,.24f),mint(.22f,.95f,.70f);
     DrawRect(night,0,0,w,h);
     if(TitleStreet){
         const float cover=FMath::Max(w/TitleStreet->GetSizeX(),h/TitleStreet->GetSizeY());
-        const float tw=TitleStreet->GetSizeX()*cover, th=TitleStreet->GetSizeY()*cover;
+        const float tw=TitleStreet->GetSizeX()*cover,th=TitleStreet->GetSizeY()*cover;
         DrawTexture(TitleStreet.Get(),cx-tw*.5f,cy-th*.5f,tw,th,0,0,1,1);
-        DrawRect(FLinearColor(.004f,.009f,.018f,.65f),0,0,w,h);
     }
-    auto centered=[&](const FString& text,float y,float span,float height,FLinearColor color){
+    // Cinematic backdrop, one restrained focal panel and a single action.
+    DrawRect(FLinearColor(.004f,.008f,.014f,.62f),0,0,w,h);
+    auto fill=[&](Box b,FLinearColor color){
+        const float left=FMath::RoundToFloat(cx+b.x*unit),top=FMath::RoundToFloat(cy+b.y*unit);
+        const float right=FMath::RoundToFloat(cx+(b.x+b.w)*unit),bottom=FMath::RoundToFloat(cy+(b.y+b.h)*unit);
+        if(right>left && bottom>top) DrawRect(color,left,top,right-left,bottom-top);
+    };
+    fill({-340,-202,680,394},FLinearColor(.012f,.020f,.030f,.76f));
+    fill({-340,-202,680,1},FLinearColor(.35f,.40f,.44f,.6f));
+    fill({-340,191,680,1},FLinearColor(.35f,.40f,.44f,.6f));
+    auto centered=[&](const FString& text,float localY,float span,float height,FLinearColor color){
         float widthPx=0,heightPx=0;
         UFont* font=MenuFont();
         GetTextSize(text,widthPx,heightPx,font,1.f);
         if(widthPx<=0 || heightPx<=0) return;
-        const float scale=unit*FMath::Min(span/widthPx,height/heightPx);
-        SharpText(Canvas,text,font,color,cx-widthPx*scale*.5f,cy+y*unit-heightPx*scale*.5f,scale,color.R>.15f);
+        const float zoom=unit*FMath::Min(span/widthPx,height/heightPx);
+        SharpText(Canvas,text,font,color,cx-widthPx*zoom*.5f,cy+localY*unit-heightPx*zoom*.5f,zoom,color.R>.15f);
     };
-    centered(TEXT("NYC 1976   /   A MARBLE STEALTH PUZZLE"),-143,480,23,cream);
-    for(int stripe=0;stripe<3;stripe++){
-        const FLinearColor paint[]={amber,FLinearColor(.93f,.19f,.03f),FLinearColor(.52f,.05f,.02f)};
-        DrawRect(paint[stripe],cx-292*unit,cy+(1+6*stripe)*unit,584*unit,5*unit);
-    }
-    centered(TEXT("TILTSHADE"),-67,650,112,cream);
-    centered(TEXT("Place the lights. Escape through the shadows."),49,490,25,FLinearColor::White);
-    DrawRect(night,cx-125*unit,cy+97*unit,250*unit,76*unit);
-    DrawRect(cream,cx+PlayButton.x*unit,cy+PlayButton.y*unit,PlayButton.w*unit,PlayButton.h*unit);
-    DrawRect(amber,cx+(PlayButton.x+2)*unit,cy+(PlayButton.y+2)*unit,(PlayButton.w-4)*unit,(PlayButton.h-4)*unit);
-    DrawRect(FLinearColor(1,.75f,.33f),cx+(PlayButton.x+5)*unit,cy+(PlayButton.y+5)*unit,(PlayButton.w-10)*unit,2*unit);
-    centered(TEXT("PLAY"),129,150,43,night);
-    centered(TEXT("CAMPAIGN    /    60 MAZES"),198,280,19,cream);
+    centered(TEXT("NEW YORK  /  1976"),-157,360,24,amber);
+    centered(TEXT("TILTSHADE"),-78,600,96,cream);
+    fill({-70,-16,140,3},amber);
+    centered(TEXT("Place the lights. Escape the shadows."),24,580,27,muted);
+    const Box play=TitleLayout::Play;
+    fill({play.x+3,play.y+4,play.w,play.h},night);
+    fill(play,mint);
+    fill({play.x+1,play.y+1,play.w-2,2},FLinearColor(.72f,1.f,.87f,.75f));
+    centered(TEXT("PLAY CAMPAIGN"),play.y+play.h*.5f,play.w-26,34,night);
+    int clearedCount=0;
+    for(int levelIndex=0;levelIndex<LevelCount;levelIndex++) if(Stock.hasCleared(levelIndex)) ++clearedCount;
+    centered(FString::Printf(TEXT("6 CHAPTERS  /  %d OF %d MAZES CLEARED"),clearedCount,LevelCount),
+        170,550,20,muted);
 }
 
 void AShadeHUD::DrawHUD()
@@ -144,9 +155,9 @@ void AShadeHUD::DrawHUD()
     if(mouseValid) down=pc.IsInputKeyDown(EKeys::LeftMouseButton);
     if(ShowingTitle){
         DrawTitleScreen();
-        const float unit=FMath::Min(Canvas->SizeX/900.f,Canvas->SizeY/540.f);
-        const Point pointer{(pointerX-Canvas->SizeX*.5f)/unit,(pointerY-Canvas->SizeY*.5f)/unit};
-        if((down && !Held && PlayButton.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
+        const TitleLayout title(Canvas->SizeX,Canvas->SizeY);
+        const Point pointer=title.local({pointerX,pointerY});
+        if((down && !Held && TitleLayout::Play.contains(pointer)) || pc.WasInputKeyJustPressed(EKeys::Enter)){
             Game=Maze{};
             ShowingTitle=false;
             TitleStreet=nullptr;
@@ -291,27 +302,29 @@ void AShadeHUD::DrawHUD()
         SharpText(Canvas,t,font,color,ox+(b.x+b.w*.5f)*s-tw*zoom*.5f,
                  oy+(b.y+b.h*.5f)*s-th*zoom*.5f,zoom,color.R>.15f);
     };
+    const C muted(.63,.69,.73),surface(.038,.054,.071),steel(.17,.23,.29);
     auto card=[&](Box b,bool active=false,bool enabled=true){
-        const C steel(.21,.27,.31), darkSteel(.055,.075,.095),edgeColor=active?gold:steel;
-        box({b.x+3,b.y+4,b.w,b.h},C(.002,.004,.008,.85f));
-        box(b,edgeColor);
-        box({b.x+1,b.y+1,b.w-2,b.h-2},ink);
-        box({b.x+3,b.y+3,b.w-6,b.h-6},enabled?darkSteel:panel);
-        box({b.x+5,b.y+4,b.w-10,2},active?gold:C(.28,.33,.38));
-        box({b.x+5,b.y+b.h-6,b.w-10,2},C(.015,.021,.029));
-        for(int rivet=0;rivet<2;rivet++){
-            box({b.x+6+rivet*(b.w-14),b.y+8,3,3},edgeColor);
-            box({b.x+6+rivet*(b.w-14),b.y+b.h-11,3,3},edgeColor);
-        }
+        // Nearly flat steel panels with a single border and selective accent.
+        box(b,active?gold:steel);
+        box({b.x+1,b.y+1,b.w-2,b.h-2},enabled?surface:panel);
+        if(active) box({b.x+1,b.y+1,3,b.h-2},gold);
     };
-    auto button=[&](Box b,FString t,C color,bool enabled=true){
+    auto button=[&](Box b,FString t,C color,bool enabled=true,bool primary=false){
         card(b,false,enabled);
-        if(enabled){
-            box({b.x+4,b.y+4,b.w-8,b.h-8},color);
-            box({b.x+5,b.y+5,b.w-10,2},C(1,1,1,.38f));
-            box({b.x+5,b.y+b.h-7,b.w-10,3},C(0,0,0,.22f));
+        if(primary && enabled){
+            box({b.x+2,b.y+2,b.w-4,b.h-4},color);
+            box({b.x+3,b.y+3,b.w-6,1},C(1,1,1,.40f));
         }
-        centered(t,b,enabled?ink:cream,1.75f);
+        centered(t,b,primary && enabled?ink:enabled?cream:muted,1.65f);
+    };
+    auto header=[&](Box b,FString title,C color){
+        box(b,panel);
+        box({b.x,b.y+b.h-2,b.w,2},steel);
+        centered(title,b,color,1.35f);
+    };
+    auto chip=[&](Box b,FString value,bool emphasized){
+        box(b,emphasized?C(.09,.23,.21):C(.060,.079,.098));
+        centered(value,b,emphasized?mint:muted,1.12f);
     };
     auto disc=[&](Point p,float r,C color){
         for(float dy=-r;dy<=r;dy+=1.4f){
@@ -469,18 +482,20 @@ void AShadeHUD::DrawHUD()
     const TCHAR* names[]={TEXT("Sentinel"),TEXT("Watchman"),TEXT("Beacon"),
                           TEXT("Floodlight"),TEXT("Twins"),TEXT("Strobe")};
     const TCHAR* symbols[]={TEXT("S"),TEXT("W"),TEXT("B"),TEXT("F"),TEXT("T"),TEXT("St")};
-    auto towerIcon=[&](int k,Point p,float size,C tint=C::White){
+    auto towerIcon=[&](int k,Point p,float size,C tint=C::White,bool inventory=false){
         const Tower type=Game.type(k);
         const float heading=(type==Tower::Beacon || type==Tower::Strobe)?0.f:Game.angle(k)*180.f/Pi;
         C artTint=tint;
         if(!Game.lit(k)) artTint=C(tint.R*.52f,tint.G*.52f,tint.B*.52f,tint.A);
-        if(equipment(int(type),p,size,heading,artTint)) return;
+        // Inventory keeps the original animated coverage GIF/atlas preview;
+        // the level and dragged object use the physical equipment sprite.
+        if(!inventory && equipment(int(type),p,size,heading,artTint)) return;
         if(LighthouseIcons){
             const int frame=Game.iconFrame(k);
             DrawTexture(LighthouseIcons.Get(),ox+(p.x-size*.5f)*s,oy+(p.y-size*.5f)*s,
                 size*s,size*s,(frame%16)/16.f,(frame/16)/32.f,1.f/16,1.f/32,
                 tint,BLEND_Translucent,1.f,false,Game.iconRotation(k),FVector2D(.5,.5));
-        } else {
+        } else if(!equipment(int(type),p,size,heading,artTint)) {
             disc(p,size*.40f,slate);
             circle(p,size*.40f,edge);
             centered(symbols[int(Game.type(k))],{p.x-size*.5f,p.y-size*.5f,size,size},cream,1.2f);
@@ -511,27 +526,41 @@ void AShadeHUD::DrawHUD()
         circle(Game.ball,5,C(.12,.63,.85,.6));
     }
 
-    card(LandscapeLayout::Chapter,false);
-    centered(FString(chapters[chapter]),LandscapeLayout::Chapter,cream,1.35f);
-    card({270,-48,530,42},false);
-    centered(FString::Printf(TEXT("%02d / 60   %s"),Game.level+1,UTF8_TO_TCHAR(stage.name)),
-        {270,-48,470,42},cream,1.6f);
-    if(Stock.hasCleared(Game.level)) centered(TEXT("*"),{750,-48,50,42},mint,1.5f);
+    // Stage selection belongs to the board header, not to the equipment trays.
     if(build){
         button(LandscapeLayout::Previous,TEXT("<"),edge);
         button(LandscapeLayout::Next,TEXT(">"),edge);
-        centered(FString::Printf(TEXT("%d / %d lights"),stage.count-Game.remaining(),stage.count),
-            {810,-48,150,42},mint,1.25f);
+    }
+    header(LandscapeLayout::Chapter,FString(chapters[chapter]),gold);
+    header(LandscapeLayout::Stage,FString::Printf(TEXT("%02d / 60   %s%s"),Game.level+1,
+        UTF8_TO_TCHAR(stage.name),Stock.hasCleared(Game.level)?TEXT("  *"):TEXT("")),cream);
+    if(build){
+        header(LandscapeLayout::LightsHeader,FString::Printf(TEXT("LIGHTS  %d/%d"),
+            stage.count-Game.remaining(),stage.count),mint);
+        header(LandscapeLayout::SuppliesHeader,TEXT("SUPPLIES"),cream);
+        // One continuous background per rail; the individual controls read
+        // as a collection instead of separate decorative frames.
+        box({-160,0,150,400},panel);
+        box({810,0,150,400},panel);
         for(int i=0;i<stage.count;i++){
             const Box b=LandscapeLayout::tower(stage.count,i);
             const bool placed=Game.pad[i]>=0;
             card(b,Game.selected==i,!placed);
-            const float sz=std::min(b.w-7,b.h-27);
-            towerIcon(i,{b.x+b.w*.5f,b.y+b.h*.45f},sz,placed?C(.60,.60,.60,1):C::White);
-            centered(names[int(Game.type(i))],{b.x,b.y+b.h-26,b.w,24},cream,1.15f);
-            const Point badge{b.x+b.w-13,b.y+13};
-            disc(badge,10,ink); circle(badge,10,placed?edge:mint);
-            centered(placed?TEXT("0"):TEXT("1"),{badge.x-10,badge.y-10,20,20},placed?cream:mint,1.1f);
+            const C previewTint=placed?C(.56,.56,.56,1):C::White;
+            if(stage.count==4){
+                // Four lights fit best as wide rows: animated preview at
+                // left, name and stock/placement state at right.
+                const float sz=std::min(68.f,b.h-14);
+                towerIcon(i,{b.x+38,b.y+b.h*.5f},sz,previewTint,true);
+                centered(names[int(Game.type(i))],{b.x+75,b.y+b.h*.5f-21,b.w-79,23},placed?muted:cream,1.15f);
+                chip({b.x+79,b.y+b.h*.5f+5,b.w-86,20},placed?TEXT("PLACED"):TEXT("1"),!placed);
+            } else {
+                const float sz=std::min(b.w-12,b.h-44);
+                towerIcon(i,{b.x+b.w*.5f,b.y+(b.h-26)*.5f+4},sz,previewTint,true);
+                centered(names[int(Game.type(i))],{b.x+2,b.y+b.h-25,b.w-4,22},placed?muted:cream,1.1f);
+                const float chipWidth=placed?std::min(64.f,b.w-12):27.f;
+                chip({b.x+b.w-chipWidth-5,b.y+5,chipWidth,17},placed?TEXT("PLACED"):TEXT("1"),!placed);
+            }
         }
         for(int j=0;j<2;j++){
             const bool jump=j==0;
@@ -539,24 +568,34 @@ void AShadeHUD::DrawHUD()
             const bool equipped=(jump?Game.ramp:Game.pipe)>=0;
             const Box b=jump?LandscapeLayout::Ramp:LandscapeLayout::Pipe;
             card(b,ChooseRamp==jump,units>0);
-            const Point itemPosition{b.x+b.w*.5f,b.y+42};
-            if(!equipment(jump?6:7,itemPosition,88,0.f)) crossingArt(itemPosition,{1,0},jump,1.5f);
-            centered(jump?TEXT("RAMP"):TEXT("PIPE"),{b.x,b.y+76,b.w,27},cream,1.5f);
-            const Point badge{b.x+b.w-20,b.y+20};
-            disc(badge,15,ink); circle(badge,15,units?mint:edge);
-            centered(FString::Printf(TEXT("%d"),units),{badge.x-15,badge.y-15,30,30},units?mint:cream,1.3f);
-            if(equipped) centered(TEXT("ON"),{b.x+4,b.y+4,30,20},mint,1.f);
+            const Point itemPosition{b.x+b.w*.5f,b.y+46};
+            if(!equipment(jump?6:7,itemPosition,83,0.f)) crossingArt(itemPosition,{1,0},jump,1.5f);
+            centered(jump?TEXT("Ramp"):TEXT("Pipe"),{b.x,b.y+78,b.w,25},units?cream:muted,1.45f);
+            chip({b.x+b.w-35,b.y+5,30,19},FString::Printf(TEXT("%d"),units),units>0);
+            if(equipped) chip({b.x+6,b.y+5,76,19},TEXT("EQUIPPED"),true);
         }
-        card({810,237,150,86},false);
+        const Box refill=LandscapeLayout::Refill;
+        card(refill);
         if(Stock.needsRefill()){
             const int remaining=static_cast<int>(Stock.nextSupplyIn(now));
-            centered(TEXT("NEXT SUPPLY"),{810,242,150,28},cream,1.15f);
+            centered(TEXT("NEXT SUPPLY"),{refill.x,refill.y+7,refill.w,23},muted,1.15f);
             centered(FString::Printf(TEXT("%02d:%02d"),remaining/60,remaining%60),
-                {810,274,150,40},mint,2.f);
-        } else centered(TEXT("SUPPLY READY"),{810,237,150,86},mint,1.2f);
-        button(LandscapeLayout::Play,Game.ready()?TEXT("PLAY"):FString::Printf(TEXT("%d lights left"),Game.remaining()),mint,Game.ready());
+                {refill.x,refill.y+30,refill.w,36},mint,2.f);
+            const float progress=1.f-FMath::Clamp(float(remaining)/float(SupplyProgress::Interval),0.f,1.f);
+            box({refill.x+13,refill.y+75,refill.w-26,4},steel);
+            box({refill.x+13,refill.y+75,(refill.w-26)*progress,4},mint);
+        } else {
+            centered(TEXT("SUPPLIES FULL"),{refill.x,refill.y+16,refill.w,26},cream,1.12f);
+            centered(TEXT("Ready to use"),{refill.x,refill.y+43,refill.w,29},muted,1.25f);
+        }
+        button(LandscapeLayout::Play,Game.ready()?TEXT("PLAY"):FString::Printf(TEXT("%d LIGHTS LEFT"),Game.remaining()),
+            mint,Game.ready(),true);
     } else {
         const bool won=Game.phase==Phase::Won,paused=Game.phase==Phase::Paused,lost=Game.phase==Phase::Lost;
+        header(LandscapeLayout::LightsHeader,TEXT("STATUS"),muted);
+        if(won || lost) header(LandscapeLayout::SuppliesHeader,TEXT("RESULT"),cream);
+        box({-160,0,150,400},panel);
+        box({810,0,150,400},panel);
         card({-160,4,150,112},false);
         centered(TEXT("HEALTH"),{-160,8,150,27},cream,1.2f);
         centered(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(Game.health)),{-160,35,150,45},Game.health<35?hot:mint,2.0f);
@@ -568,7 +607,7 @@ void AShadeHUD::DrawHUD()
         button(LandscapeLayout::Rebuild,TEXT("REBUILD"),edge);
         button(LandscapeLayout::Retry,TEXT("RETRY"),edge);
         if(!won && !lost) button(LandscapeLayout::Pause,paused?TEXT("RESUME"):TEXT("PAUSE"),gold);
-        if(!lost) button(LandscapeLayout::Action,won?TEXT("NEXT MAZE"):paused?TEXT("RESUME"):TEXT("RECENTER"),mint);
+        if(!lost) button(LandscapeLayout::Action,won?TEXT("NEXT MAZE"):paused?TEXT("RESUME"):TEXT("RECENTER"),mint,true,won || paused);
         if(won || paused || lost){
             card({190,118,420,162},true);
             const FString result=won?FString::Printf(TEXT("ESCAPED  /  %d STARS"),Game.health>=100?3:Game.health>=50?2:1):

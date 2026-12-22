@@ -6,7 +6,7 @@ A single-plane Unreal Engine 5.6 C++ prototype. The HUD draws an adaptive landsc
 
 Install UE 5.6 and a compatible C++ toolchain. Generate project files from TiltShade.uproject, build the TiltShadeEditor Development target and open the project. Press Play in a landscape viewport. On the title screen click or tap **Play** (or press Enter) to start First Light in placement mode.
 
-1. Select a maze with the arrows on the upper left. Tap the chapter name to jump to the next ten-stage chapter. Switching mazes clears placements.
+1. Select a maze with the arrows at each end of the board header. Tap the chapter name to jump to the next ten-stage chapter. Switching mazes clears placements.
 2. Drag a lighthouse from the tray or a placed tower to an empty ring. The mint outline and beam preview show where it will land. Release away from a free ring to cancel. You can also tap a tray icon and then a ring. The inventory advances automatically. Select a tower in the left inventory to move it to an empty ring. Tap an installed tower to adjust it. Four empty rings stay passable.
 3. The tray shows one of each required tower and drops to zero once placed. Place every tower to enable Play. Select Ramp or Pipe in the right inventory and tap a wall **+**. Tap an equipped crossing again to unequip it. Bare crossings take 0.85 seconds and leave the ball exposed.
 4. Press Play while holding the phone steady. Tilt or use arrow keys to reach the green exit. Approach the center of a crossing from either side. Steering resumes after landing or leaving the pipe.
@@ -65,4 +65,4 @@ blender -b Art/East14.blend -t 2 -P Tools/render_street.py
 | --- | --- | --- | --- | --- | --- |
 | ![](Art/Lighthouses/Sentinel.gif) | ![](Art/Lighthouses/Watchman.gif) | ![](Art/Lighthouses/Beacon.gif) | ![](Art/Lighthouses/Floodlight.gif) | ![](Art/Lighthouses/Twins.gif) | ![](Art/Lighthouses/Strobe.gif) |
 
-The moving highlight on fixed lights illustrates their coverage. They deal continuous damage. Only Strobe switches off. The animated frames remain available as a fallback in a single staged PNG. The current HUD normally uses the equipment sprites, rotating the directional lights to match the actual beam directions. Run `python3 Tools/lighthouse_icons.py` with Pillow installed to rebuild the GIFs, atlas and frame table together.
+The moving highlight on fixed lights illustrates their coverage. They deal continuous damage. Only Strobe switches off. The animated frames remain available as a fallback in a single staged PNG. The inventory uses the animated radar/GIF frames to demonstrate each light's behavior. Placed and dragged towers use the detailed equipment sprites, rotating directional lights to match the actual beam directions. Run `python3 Tools/lighthouse_icons.py` with Pillow installed to rebuild the GIFs, atlas and frame table together.

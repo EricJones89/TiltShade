@@ -12,9 +12,20 @@ int main(){
         };
         verify({0,0,800,400});
         verify(LandscapeLayout::Previous); verify(LandscapeLayout::Next);
-        verify(LandscapeLayout::Chapter); verify(LandscapeLayout::Pause);
+        verify(LandscapeLayout::Chapter); verify(LandscapeLayout::Stage); verify(LandscapeLayout::Pause);
+        verify(LandscapeLayout::LightsHeader); verify(LandscapeLayout::SuppliesHeader);
         verify(LandscapeLayout::Ramp); verify(LandscapeLayout::Pipe);
-        verify(LandscapeLayout::Play);
+        verify(LandscapeLayout::Play); verify(LandscapeLayout::Refill);
+        const auto noOverlap=[](Box a,Box b){return a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y;};
+        const Box top[]={LandscapeLayout::LightsHeader,LandscapeLayout::Previous,LandscapeLayout::Chapter,
+            LandscapeLayout::Stage,LandscapeLayout::Next,LandscapeLayout::SuppliesHeader};
+        for(int i=0;i<6;i++) for(int j=0;j<i;j++) assert(noOverlap(top[i],top[j]));
+        assert(noOverlap(LandscapeLayout::Refill,LandscapeLayout::Play));
+        TitleLayout title(screen.x,screen.y);
+        const Box play=TitleLayout::Play;
+        const Point tl=title.screen({play.x,play.y}),br=title.screen({play.x+play.w,play.y+play.h});
+        assert(tl.x>=0 && tl.y>=0 && br.x<=screen.x && br.y<=screen.y);
+        assert(play.contains(title.local(title.screen({0,play.y+play.h*.5f}))));
         for(int n=3;n<=6;n++) for(int i=0;i<n;i++){
             Box b=LandscapeLayout::tower(n,i); verify(b);
             assert(b.x+b.w<0 && b.y>=0 && b.y+b.h<=400);
