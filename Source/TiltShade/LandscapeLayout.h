@@ -46,7 +46,9 @@ struct TitleLayout {
     Point screen(Point p) const { return {cx+p.x*scale,cy+p.y*scale}; }
     Point local(Point p) const { return {(p.x-cx)/scale,(p.y-cy)/scale}; }
     static constexpr Box Hero{-520,-205,508,410}, Panel{20,-205,500,410};
-    static constexpr Box Play{48,-76,444,76}, Chapters{48,16,444,64}, Sensitivity{48,96,444,64};
+    static constexpr Box Play{48,-76,444,65}, Chapters{48,0,218,53}, Modes{274,0,218,53},
+        Workshop{48,61,218,53}, Sensitivity{274,61,218,53}, Creator{48,122,218,54}, Community{274,122,218,54};
+    static Box extraCard(int index){ return {-520+(index%3)*350.f,-115+(index/3)*155.f,340,140}; }
     static constexpr Box Back{350,-205,170,58};
     static Box chapterCard(int index){
         return {-520+(index%3)*350.f,-105+(index/3)*151.f,340,139};

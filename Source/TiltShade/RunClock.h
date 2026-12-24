@@ -12,6 +12,9 @@ struct RunClock {
     double pending=0;
     void reset(){pending=0;}
     void advance(Maze& game,Point tilt,float elapsed) {
+        advance(game,tilt,elapsed,[](const Maze&,float){});
+    }
+    template<class Tick> void advance(Maze& game,Point tilt,float elapsed,Tick tick) {
         if(!std::isfinite(elapsed) || elapsed<=0) return;
         if(elapsed>Hitch){
             if(game.phase==Phase::Run) game.phase=Phase::Paused;
@@ -22,7 +25,9 @@ struct RunClock {
         pending+=elapsed;
         while(pending+1e-9>=Step){
             pending-=Step;
+            const bool running=game.phase==Phase::Run;
             game.step(tilt,float(Step));
+            if(running) tick(game,float(Step));
             if(game.phase!=Phase::Build && game.phase!=Phase::Run){reset();break;}
         }
         pending=std::max(0.0,pending);

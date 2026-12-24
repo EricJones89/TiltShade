@@ -16,3 +16,6 @@ DerivedDataCache/
 *.ipa
 .env
 __pycache__/
+
+# Local optional community leaderboard data.
+Community/*.sqlite3*

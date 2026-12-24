@@ -39,6 +39,20 @@ int main(){
             const Point a=title.screen({b.x,b.y}),z=title.screen({b.x+b.w,b.y+b.h});
             assert(a.x>=0 && a.y>=0 && z.x<=screen.x && z.y<=screen.y);
         }
+        const Box titleButtons[]={TitleLayout::Play,TitleLayout::Chapters,TitleLayout::Modes,
+            TitleLayout::Workshop,TitleLayout::Sensitivity,TitleLayout::Creator,TitleLayout::Community};
+        for(int i=0;i<7;i++){
+            const auto card=titleButtons[i];
+            const Point a=title.screen({card.x,card.y}),z=title.screen({card.x+card.w,card.y+card.h});
+            assert(a.x>=0 && a.y>=0 && z.x<=screen.x && z.y<=screen.y);
+            for(int j=0;j<i;j++) assert(noOverlap(card,titleButtons[j]));
+        }
+        for(int c=0;c<6;c++){
+            const auto card=TitleLayout::extraCard(c);
+            const Point a=title.screen({card.x,card.y}),z=title.screen({card.x+card.w,card.y+card.h});
+            assert(a.x>=0 && a.y>=0 && z.x<=screen.x && z.y<=screen.y && noOverlap(card,TitleLayout::Back));
+            for(int j=0;j<c;j++) assert(noOverlap(card,TitleLayout::extraCard(j)));
+        }
         for(int c=0;c<6;c++){
             const auto card=TitleLayout::chapterCard(c);
             const Point a=title.screen({card.x,card.y}),z=title.screen({card.x+card.w,card.y+card.h});

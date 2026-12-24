@@ -1,6 +1,17 @@
-# TILTSHADE · 60 mazes
+# TILTSHADE · 60 mazes + gameplay expansion
 
 A single-plane Unreal Engine 5.9 C++ prototype with a 1200 × 600 world (12 × 6 grid) per maze, versus the previous 800 × 400 world. The full 2:1 board remains visible in landscape; the HUD converts between world and board coordinates for accurate touch placement. The HUD draws an adaptive landscape board on the engine Entry map, with side-mounted inventory, chapter palettes, metal crossings and animated lighthouse sprites. The street art ships with the project. No manual asset import is required.
+
+## Gameplay expansion
+
+The campaign is still a landscape-first, gear-optional puzzle game. This expansion adds energy cells and secret caches, mastery medals, interactive terrain, dynamic lights and obstacles, two new optional tools, six equipment variants, personal-best ghosts, daily/weekly/hard/rescue challenges, a playable level creator, and gear-free score sharing.
+
+- **Campaign:** 60 advanced mazes, one spare foundation per board, 133 optional energy cells including 51 hidden caches. All maps have tested routes without ramps or pipes.
+- **Challenges:** open from the landing screen. Daily is one deterministic no-gear maze; Weekly is five mazes with shared health; Hard remixes cleared stages; Rescue requires a second marble before the exit opens.
+- **Workshop:** spend earned credits, not real money. Unlock a marble finish or trail with mastery medals, buy optional gear, and choose equipment variants.
+- **Creator & community:** build, test, and share custom mazes and gear-free challenge/score codes. No account or server is needed for local code exchange. An optional self-hosted leaderboard lives in [Community](Community/README.md).
+
+See [Expansion features and controls](docs/Expansion.md) and [Creator](docs/Creator.md) for details.
 
 ## Play in Unreal
 
@@ -11,11 +22,11 @@ Install UE 5.9 and Visual Studio 2022 17.14+ (or Visual Studio 2026) on Windows,
 3. The tray offers more lights than must be installed. The PLACE counter shows the exact quota. Choose which lights to use and which single foundation to leave empty. Play unlocks at the quota; further lights can only replace a placed light. Drag a Ramp or Pipe from the right inventory to any valid clear floor or wall location. The preview turns mint when valid and red when blocked; near a wall it snaps to the wall's actual position and points across it. On floor it automatically selects a clear horizontal or vertical orientation. Drag a placed item to move it, or back to either gear card to remove it. Invalid drops leave the original placement unchanged. Ordinary walls are solid. All levels have a normal open path without upgrades.
 4. Press Play while holding the phone steady. Tilt or use arrow keys / WASD to reach the green exit. Steering uses a filtered neutral position and the same fixed 120 Hz simulation on every display. The marble must reach the exit on the ground. Approach a placed ramp or pipe head-on from either side. A ramp can launch the marble much farther past a wall if the landing lane is clear; the temporary placement guide shows its maximum reach. Steering resumes after landing or leaving the pipe.
 5. Tap Pause at the upper right to freeze the maze; Escape also pauses/resumes. Recenter (or C) sets neutral tilt. Retry preserves placement. Rebuild returns to planning. Menu returns to the title without discarding the current build. A long interruption or viewport change pauses active play to prevent unintended motion or health loss.
-6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Scores are session-only.
+6. Damage stacks without healing. Finish for one star, retain at least 50 HP for two or escape untouched for three. Next maze advances after a win. Each attempt has a score, three separate mastery medals (health, speed, collection), persistent best records and a personal-best ghost.
 
 ### Supply inventory
 
-Start with three ramps and three pipes. Each item regenerates every 30 minutes until its balance reaches five, including time spent away from the game. First-time wins grant a ramp on odd-numbered stages and a pipe on even-numbered stages; chapter finales grant one additional ramp and pipe. Replays grant no repeat reward. Equip up to one of each per maze. Winning consumes one of each upgrade actually traversed, even if crossed several times. Planning, failed runs and unused upgrades cost nothing. The version-2 TiltShadeSupplies save slot tracks balances, refill deadline and first clears; version-1 balances are preserved. Balances above five aren't reduced by free refills. Purchases are not implemented.
+Start with three ramps and three pipes. Each item regenerates every 30 minutes until its balance reaches five, including time spent away from the game. First-time wins grant a ramp on odd-numbered stages and a pipe on even-numbered stages; chapter finales grant one additional ramp and pipe. Replays grant no repeat reward. Equip up to one of each per maze. Winning consumes one of each upgrade actually traversed, even if crossed several times. Planning, failed runs and unused upgrades cost nothing. The version-2 TiltShadeSupplies save slot tracks balances, refill deadline and first clears; version-1 balances are preserved. Balances above five aren't reduced by free refills. The Workshop offers additional units and permanent ramp/pipe variants using credits earned by clearing levels and mastering medals. No real-money purchases are enabled.
 
 | Tower | Behavior | Tap adjustment | HP per second |
 | --- | --- | --- | --- |
@@ -26,6 +37,9 @@ Start with three ramps and three pipes. Each item regenerates every 30 minutes u
 | Twins | Two opposite rotating cones | Shift start 45° | 20 |
 | Strobe | Two seconds on, three off | Fixed | 35 |
 | Needle | Tight 14° long-range cone, base reach 470 | Level-authored 15° bearing, locked | 55 |
+| Tracker | Steers its searchlight toward a visible marble | Automatic | Varies with difficulty |
+| Scanner | Sweeping beam | Automatic | Varies with difficulty |
+| Pulse | Expanding illuminated ring | Timed | Varies with difficulty |
 
 ## iPhone check
 
@@ -39,7 +53,7 @@ For a development archive on the configured Mac, run `bash Scripts/package-ios.s
 
 ## Persistent campaign progress
 
-The last selected stage, its planning layout, tilt sensitivity, supplies, cleared stages, best remaining health and fastest clear time are saved locally. Completing a maze records the best result and prepares the next stage for the next session. Previous supply-save and six-slot planning versions are migrated without losing inventory, clears, or existing tower placements. Two alternating, checksummed save slots retain the prior valid profile in case of an interrupted write, and failed writes retry automatically. Draft placements are revalidated against the current map on restore. Active runs resume only in planning mode, not mid-flight.
+The last selected stage, its planning layout, tilt sensitivity, supplies, cleared stages, best remaining health and fastest clear time are saved locally. Completing a maze records the best result and prepares the next stage for the next session. Previous supply-save and six-slot planning versions are migrated without losing inventory, clears, or existing tower placements. Two alternating, checksummed save slots retain the prior valid profile in case of an interrupted write, and failed writes retry automatically. Draft placements are revalidated against the current map on restore. Active runs resume only in planning mode, not mid-flight. The expansion uses separate validated save slots for credits, equipment variants, medals, cosmetics, challenge results, ghost tracks, creator drafts and peer score receipts; old campaign progress is not overwritten.
 
 ## Standalone checks
 

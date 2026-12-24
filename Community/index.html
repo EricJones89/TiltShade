@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TiltShade Community</title>
+<link rel="stylesheet" href="/style.css">
+<header><p>LIGHT · MOTION · MASTERY</p><h1>TILTSHADE <span>COMMUNITY</span></h1><p>Share your gear-free daily & weekly challenge scores with friends.</p></header>
+<main>
+<section>
+<h2>Submit a score</h2>
+<p>Copy a receipt from the game's challenge result and paste it here. It contains only your game pseudonym and score.</p>
+<form id="submit"><label for="receipt">Challenge receipt</label><textarea id="receipt" required maxlength="120" spellcheck="false" placeholder="TSR1|W|…"></textarea><button>Submit receipt</button></form>
+<p id="status" aria-live="polite"></p>
+</section>
+<section>
+<h2>Leaderboard</h2>
+<div class="toolbar"><label>Contest <select id="kind"><option value="W">Weekly gauntlet</option><option value="D">Daily challenge</option></select></label>
+<label>Period <select id="period"><option value="0">Current</option><option value="1">Previous</option></select></label>
+<button id="refresh">Refresh</button></div>
+<p class="warning"><strong>Friendly competition:</strong> receipts are self-reported; gear-free claims and scores aren't independently verified.</p>
+<div id="board" aria-live="polite"><p>Loading...</p></div>
+</section>
+</main>
+<footer>Ranked by stages cleared, score, remaining health and shortest time. One best entry per pseudonym. Current and previous contests are kept.</footer>
+<script src="/leaderboard.js"></script></html>
